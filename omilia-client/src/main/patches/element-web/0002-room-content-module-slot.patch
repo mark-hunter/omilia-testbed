@@ -1,0 +1,82 @@
+diff --git a/apps/web/src/modules/ExtrasApi.ts b/apps/web/src/modules/ExtrasApi.ts
+--- a/apps/web/src/modules/ExtrasApi.ts
++++ b/apps/web/src/modules/ExtrasApi.ts
+@@ -32,6 +32,7 @@ export class ElementWebExtrasApi extends TypedEventEmitter<keyof EmittedEvents, EmittedEvents> implements ExtrasApi {
+     public spacePanelItems = new Map<string, SpacePanelItemProps>();
+     public visibleRoomBySpaceKey = new Map<string, () => string[]>();
+     public roomHeaderButtonsCallbacks: RoomHeaderButtonsCallback[] = [];
++    public roomContentCallbacks: Array<(roomId: string) => JSX.Element | undefined> = [];
+     public creditsAttributions = new Map<string, () => JSX.Element>();
+ 
+     public setSpacePanelItem(spacekey: string, item: SpacePanelItemProps): void {
+@@ -46,6 +47,10 @@ export class ElementWebExtrasApi extends TypedEventEmitter<keyof EmittedEvents, EmittedEvents> implements ExtrasApi {
+     public addRoomHeaderButtonCallback(cb: RoomHeaderButtonsCallback): void {
+         this.roomHeaderButtonsCallbacks.push(cb);
+     }
+ 
++    public addRoomContentCallback(cb: (roomId: string) => JSX.Element | undefined): void {
++        this.roomContentCallbacks.push(cb);
++    }
++
+     public setCreditsAttribution(attributionId: string, render: () => JSX.Element): void {
+         this.creditsAttributions.set(attributionId, render);
+     }
+ }
+diff --git a/apps/web/src/components/structures/RoomView.tsx b/apps/web/src/components/structures/RoomView.tsx
+--- a/apps/web/src/components/structures/RoomView.tsx
++++ b/apps/web/src/components/structures/RoomView.tsx
+@@ -2687,6 +2687,10 @@ export default class RoomView extends React.Component<RoomViewProps, IState> {
+                     <RoomUploadContextProvider>
+                         <Measured sensor={this.roomViewBody} onMeasurement={this.onMeasurement} />
+                         {auxPanel}
++                        {this.state.room.getMyMembership() === KnownMembership.Join &&
++                            ModuleApi.instance.extras.roomContentCallbacks.map((callback, index) => (
++                                <React.Fragment key={index}>{callback(this.state.room.roomId)}</React.Fragment>
++                            ))}
+                         {pinnedMessageBanner}
+                         <main className={timelineClasses} data-testid="timeline">
+                             <FileDropTarget parent={this.roomView.current} />
+diff --git a/apps/web/src/components/structures/RoomView.test.tsx b/apps/web/src/components/structures/RoomView.test.tsx
+--- a/apps/web/src/components/structures/RoomView.test.tsx
++++ b/apps/web/src/components/structures/RoomView.test.tsx
+@@ -1546,5 +1546,40 @@ describe("RoomView", () => {
+                 expect(newTimelinePanelHandle.jumpToLiveTimeline).not.toHaveBeenCalled();
+             });
+         });
++
++        describe("room content module callbacks", () => {
++            const registerCallback = (callback: (roomId: string) => React.ReactElement): (() => void) => {
++                ModuleApi.instance.extras.addRoomContentCallback(callback);
++                return () => {
++                    const callbacks = ModuleApi.instance.extras.roomContentCallbacks;
++                    callbacks.splice(callbacks.indexOf(callback), 1);
++                };
++            };
++
++            it("renders module content for a joined room", async () => {
++                const callback = vi.fn((roomId: string) => <div data-testid="module-room-content-slot-test">{roomId}</div>);
++                const unregister = registerCallback(callback);
++                try {
++                    await mountRoomView();
++                    expect(await screen.findByTestId("module-room-content-slot-test")).toHaveTextContent(room.roomId);
++                    expect(callback).toHaveBeenCalledWith(room.roomId);
++                } finally {
++                    unregister();
++                }
++            });
++
++            it("does not render module content for a room the user has not joined", async () => {
++                room.getMyMembership = vi.fn().mockReturnValue(KnownMembership.Leave);
++                const callback = vi.fn(() => <div data-testid="module-room-content-slot-test" />);
++                const unregister = registerCallback(callback);
++                try {
++                    await mountRoomView();
++                    expect(screen.queryByTestId("module-room-content-slot-test")).not.toBeInTheDocument();
++                    expect(callback).not.toHaveBeenCalled();
++                } finally {
++                    unregister();
++                }
++            });
++        });
+     });
+ });

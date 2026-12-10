@@ -1,0 +1,74 @@
+{
+    "managedRooms": [
+        {
+            "roomAlias": "#room-infusion-pump:omilia.local",
+            "containers": [
+                {
+                    "id": "device-status",
+                    "type": "status-feed",
+                    "title": "Device status",
+                    "source": "http://localhost:8092/status",
+                    "order": 10,
+                    "enabled": true,
+                    "presentation": { "collapsed": false, "height": 180 },
+                    "refreshSeconds": 15
+                },
+                {
+                    "id": "clinical-context",
+                    "type": "iframe",
+                    "title": "Independent information source",
+                    "source": "http://localhost:8092/info",
+                    "order": 20,
+                    "enabled": true,
+                    "presentation": { "collapsed": false, "height": 220 },
+                    "refreshSeconds": 60
+                },
+                {
+                    "id": "handover-note",
+                    "type": "notice",
+                    "title": "Handover note",
+                    "source": "Prototype notice: verify device context with the responsible clinical team.",
+                    "order": 30,
+                    "enabled": true,
+                    "presentation": { "collapsed": true, "height": 120 },
+                    "refreshSeconds": 0
+                },
+                {
+                    "id": "disabled-example",
+                    "type": "notice",
+                    "title": "Disabled example",
+                    "source": "This container is intentionally disabled.",
+                    "order": 40,
+                    "enabled": false,
+                    "presentation": { "collapsed": false, "height": 120 },
+                    "refreshSeconds": 0
+                }
+            ]
+        },
+        {
+            "roomAlias": "#room-triage:omilia.local",
+            "containers": [
+                {
+                    "id": "triage-status",
+                    "type": "status-feed",
+                    "title": "Triage room status",
+                    "source": "http://localhost:8092/status",
+                    "order": 10,
+                    "enabled": true,
+                    "presentation": { "collapsed": false, "height": 180 },
+                    "refreshSeconds": 20
+                },
+                {
+                    "id": "triage-guidance",
+                    "type": "notice",
+                    "title": "Room guidance",
+                    "source": "Triage context is simulated for this local experiment.",
+                    "order": 20,
+                    "enabled": true,
+                    "presentation": { "collapsed": false, "height": 120 },
+                    "refreshSeconds": 0
+                }
+            ]
+        }
+    ]
+}

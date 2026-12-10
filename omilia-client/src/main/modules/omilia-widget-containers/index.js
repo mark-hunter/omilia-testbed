@@ -1,0 +1,405 @@
+import {
+    buildContentUrl,
+    parseAgoraConfiguration,
+    readCollapsedState,
+    writeCollapsedState,
+} from "./model.js";
+
+const React = window.React;
+const CONFIG_KEY = "net.fhirfactory.harmonia.omilia-widget-containers";
+const SECRET_PARAMETER = /token|auth|secret|password|credential|api[-_]?key|access[-_]?key/i;
+
+function safeLocalStorage() {
+    try {
+        return window.localStorage;
+    } catch {
+        return undefined;
+    }
+}
+
+function errorText(error) {
+    return error instanceof Error ? error.message : "Unable to load information";
+}
+
+function safeConfigurationUrl(value) {
+    if (typeof value !== "string") return null;
+    try {
+        const url = new URL(value);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) return null;
+        for (const key of url.searchParams.keys()) {
+            if (SECRET_PARAMETER.test(key)) return null;
+        }
+        return url.href;
+    } catch {
+        return null;
+    }
+}
+
+export class ContainerContent extends React.Component {
+    state = { data: null, error: null, refreshKey: 0 };
+
+    componentDidMount() {
+        this.startRefresh();
+    }
+
+    componentDidUpdate(previousProps) {
+        if (
+            previousProps.refreshKey !== this.props.refreshKey ||
+            previousProps.container.source !== this.props.container.source ||
+            previousProps.roomContext.roomId !== this.props.roomContext.roomId
+        ) {
+            this.stopRefresh();
+            this.startRefresh();
+        }
+    }
+
+    componentWillUnmount() {
+        this.stopRefresh();
+    }
+
+    startRefresh() {
+        this.refresh();
+        const { container } = this.props;
+        if (container.refreshSeconds <= 0 || container.type === "notice") return;
+        this.refreshTimer = setInterval(() => this.refresh(), container.refreshSeconds * 1000);
+    }
+
+    stopRefresh() {
+        if (this.refreshTimer !== undefined) clearInterval(this.refreshTimer);
+        this.refreshTimer = undefined;
+        if (this.abortController) this.abortController.abort();
+        this.abortController = undefined;
+    }
+
+    async refresh() {
+        const { container, roomContext } = this.props;
+        if (container.type === "iframe") {
+            this.setState((state) => ({ refreshKey: state.refreshKey + 1 }));
+            return;
+        }
+        if (container.type !== "status-feed") return;
+
+        if (this.abortController) this.abortController.abort();
+        const abortController = new AbortController();
+        this.abortController = abortController;
+        try {
+            const response = await fetch(buildContentUrl(container, roomContext), {
+                cache: "no-store",
+                credentials: "omit",
+                headers: { Accept: "application/json" },
+                signal: abortController.signal,
+            });
+            if (!response.ok) throw new Error(`Information source returned ${response.status}`);
+            const data = await response.json();
+            if (!abortController.signal.aborted) this.setState({ data, error: null });
+        } catch (error) {
+            if (!abortController.signal.aborted) this.setState({ data: null, error: errorText(error) });
+        }
+    }
+
+    render() {
+        const { container, roomContext } = this.props;
+        if (container.type === "notice") {
+            return React.createElement("p", { className: "mx_OmiliaWidgetContainers_notice" }, container.source);
+        }
+        if (container.type === "iframe") {
+            const source = new URL(buildContentUrl(container, roomContext));
+            source.searchParams.set("_widget_refresh", String(this.state.refreshKey));
+            return React.createElement("iframe", {
+                key: this.state.refreshKey,
+                title: container.title,
+                src: source.href,
+                sandbox: "allow-scripts",
+                referrerPolicy: "no-referrer",
+                loading: "lazy",
+                style: { border: 0, height: `${container.presentation.height}px`, width: "100%" },
+            });
+        }
+
+        return React.createElement(
+            "div",
+            { className: "mx_OmiliaWidgetContainers_statusFeed", role: "status" },
+            this.state.error
+                ? `Information unavailable: ${this.state.error}`
+                : this.state.data === null
+                  ? "Loading information…"
+                  : React.createElement("pre", null, JSON.stringify(this.state.data, null, 2)),
+        );
+    }
+}
+
+export class WidgetContainerCard extends React.Component {
+    state = { collapsed: readCollapsedState(safeLocalStorage(), this.props.roomId, this.props.container), refreshKey: 0 };
+
+    componentDidUpdate(previousProps) {
+        if (previousProps.presentationVersion !== this.props.presentationVersion) {
+            this.setState({
+                collapsed: readCollapsedState(safeLocalStorage(), this.props.roomId, this.props.container),
+            });
+        }
+    }
+
+    toggleCollapsed = () => {
+        const collapsed = !this.state.collapsed;
+        writeCollapsedState(safeLocalStorage(), this.props.roomId, this.props.container.id, collapsed);
+        this.setState({ collapsed });
+    };
+
+    refresh = () => {
+        this.setState((state) => ({ refreshKey: state.refreshKey + 1 }));
+    };
+
+    render() {
+        const { container, roomId, roomContext } = this.props;
+        return React.createElement(
+            "article",
+            {
+                className: "mx_OmiliaWidgetContainers_card",
+                "data-container-id": container.id,
+                "data-testid": `widget-container-${container.id}`,
+                style: { border: "1px solid #c7c7c7", borderRadius: "4px", padding: "8px" },
+            },
+            React.createElement(
+                "header",
+                { className: "mx_OmiliaWidgetContainers_header", style: { alignItems: "center", display: "flex", gap: "8px" } },
+                React.createElement("h3", { style: { flex: 1, margin: 0 } }, container.title),
+                React.createElement(
+                    "button",
+                    { type: "button", onClick: this.refresh, "aria-label": `Refresh ${container.title}` },
+                    "Refresh",
+                ),
+                React.createElement(
+                    "button",
+                    {
+                        type: "button",
+                        onClick: this.toggleCollapsed,
+                        "aria-expanded": String(!this.state.collapsed),
+                        "aria-label": `${this.state.collapsed ? "Expand" : "Collapse"} ${container.title}`,
+                    },
+                    this.state.collapsed ? "Expand" : "Collapse",
+                ),
+            ),
+            !this.state.collapsed &&
+                React.createElement(
+                    "div",
+                    {
+                        className: "mx_OmiliaWidgetContainers_content",
+                        style: { maxHeight: `${container.presentation.height}px`, overflow: "auto" },
+                    },
+                    React.createElement(ContainerContent, {
+                        key: `${roomId}:${container.id}`,
+                        container,
+                        roomContext,
+                        refreshKey: this.state.refreshKey,
+                    }),
+                ),
+        );
+    }
+}
+
+export class RoomContainersHost extends React.Component {
+    state = { presentationVersion: 0 };
+
+    componentDidMount() {
+        this.unsubscribe = this.props.module.subscribe(() => this.setState((state) => ({
+            presentationVersion: state.presentationVersion + 1,
+        })));
+    }
+
+    componentWillUnmount() {
+        if (this.unsubscribe) this.unsubscribe();
+    }
+
+    render() {
+        const { module, roomId } = this.props;
+        const containers = module.getContainersForRoom(roomId);
+        if (!containers.length) return null;
+
+        const roomContext = { roomId, roomAlias: module.getRoomAlias(roomId) };
+        return React.createElement(
+            "section",
+            {
+                className: "mx_OmiliaWidgetContainers",
+                "aria-label": "Room information",
+                "data-room-id": roomId,
+                "data-testid": "omilia-widget-containers",
+                style: {
+                    borderBottom: "1px solid #c7c7c7",
+                    display: "flex",
+                    flexDirection: "column",
+                    flexShrink: 0,
+                    gap: "8px",
+                    maxHeight: "35vh",
+                    overflowY: "auto",
+                    padding: "8px 12px",
+                },
+            },
+            React.createElement(
+                "button",
+                {
+                    type: "button",
+                    onClick: () => module.setCollapsedForRoom(roomId, containers, !module.areAllCollapsed(roomId, containers)),
+                },
+                module.areAllCollapsed(roomId, containers) ? "Expand all" : "Collapse all",
+            ),
+            ...containers.map((container) =>
+                React.createElement(WidgetContainerCard, {
+                    key: `${roomId}:${container.id}`,
+                    container,
+                    roomId,
+                    roomContext,
+                    presentationVersion: this.state.presentationVersion,
+                }),
+            ),
+        );
+    }
+}
+
+export default class OmiliaWidgetContainersModule {
+    static moduleApiVersion = "^2.5.0";
+
+    constructor(api) {
+        this.api = api;
+        this.moduleConfig = api.config.get()[CONFIG_KEY] || {};
+        this.agoraConfigUrl = safeConfigurationUrl(this.moduleConfig.agoraConfigUrl);
+        this.allowedContentOrigins = this.moduleConfig.allowedContentOrigins || [];
+        this.configuration = new Map();
+        this.containersByRoomId = new Map();
+        this.aliasByRoomId = new Map();
+        this.listeners = new Set();
+        this.refreshing = false;
+        this.stopped = false;
+        this.pollSeconds = Number.isFinite(this.moduleConfig.pollSeconds)
+            ? Math.min(300, Math.max(5, this.moduleConfig.pollSeconds))
+            : 30;
+    }
+
+    async load() {
+        if (typeof this.api.extras.addRoomContentCallback !== "function") {
+            console.warn("[omilia-widget-containers] Element Room content extension is unavailable");
+            return;
+        }
+
+        this.api.extras.addRoomContentCallback((roomId) =>
+            React.createElement(RoomContainersHost, { key: roomId, module: this, roomId }),
+        );
+        this.pollTimer = setInterval(() => this.refresh(), this.pollSeconds * 1000);
+        this.refresh().catch((error) => console.warn("[omilia-widget-containers] Configuration refresh failed", error));
+    }
+
+    stop() {
+        this.stopped = true;
+        if (this.pollTimer !== undefined) clearInterval(this.pollTimer);
+        this.pollTimer = undefined;
+        this.configuration = new Map();
+        this.containersByRoomId = new Map();
+        this.aliasByRoomId = new Map();
+        this.notifyListeners();
+    }
+
+    async refresh() {
+        if (this.refreshing || this.stopped) return;
+        if (!this.agoraConfigUrl) {
+            this.clearConfiguration();
+            return;
+        }
+
+        this.refreshing = true;
+        try {
+            const response = await fetch(this.agoraConfigUrl, {
+                cache: "no-store",
+                credentials: "omit",
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) throw new Error(`Agora configuration returned ${response.status}`);
+            const parsed = parseAgoraConfiguration(await response.json(), this.allowedContentOrigins);
+            const resolvedRooms = await Promise.all(
+                Array.from(parsed.keys()).map(async (roomAlias) => [roomAlias, await this.resolveRoomAlias(roomAlias)]),
+            );
+            if (this.stopped) return;
+
+            const containersByRoomId = new Map();
+            const aliasByRoomId = new Map();
+            for (const [roomAlias, roomId] of resolvedRooms) {
+                const containers = parsed.get(roomAlias);
+                if (!roomId || !containers.length || containersByRoomId.has(roomId)) continue;
+                containersByRoomId.set(roomId, containers);
+                aliasByRoomId.set(roomId, roomAlias);
+            }
+            this.configuration = parsed;
+            this.containersByRoomId = containersByRoomId;
+            this.aliasByRoomId = aliasByRoomId;
+            this.notifyListeners();
+        } catch (error) {
+            if (!this.stopped) {
+                this.clearConfiguration();
+                console.warn("[omilia-widget-containers] Agora configuration unavailable; hiding managed containers", error);
+            }
+        } finally {
+            this.refreshing = false;
+        }
+    }
+
+    async resolveRoomAlias(roomAlias) {
+        const homeserverUrl =
+            this.api.client.getHomeserverUrl?.() ??
+            this.api.config.get().default_server_config?.["m.homeserver"]?.base_url;
+        if (typeof homeserverUrl !== "string") return null;
+
+        try {
+            const homeserver = new URL(homeserverUrl);
+            if (!["http:", "https:"].includes(homeserver.protocol) || homeserver.username || homeserver.password) return null;
+            const directoryUrl = new URL(
+                `/_matrix/client/v3/directory/room/${encodeURIComponent(roomAlias)}`,
+                homeserver.origin,
+            );
+            const response = await fetch(directoryUrl.href, {
+                cache: "no-store",
+                credentials: "omit",
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) return null;
+            const directoryEntry = await response.json();
+            return typeof directoryEntry.room_id === "string" && directoryEntry.room_id.startsWith("!")
+                ? directoryEntry.room_id
+                : null;
+        } catch {
+            return null;
+        }
+    }
+
+    clearConfiguration() {
+        this.configuration = new Map();
+        this.containersByRoomId = new Map();
+        this.aliasByRoomId = new Map();
+        this.notifyListeners();
+    }
+
+    getContainersForRoom(roomId) {
+        return this.containersByRoomId.get(roomId) || [];
+    }
+
+    getRoomAlias(roomId) {
+        return this.aliasByRoomId.get(roomId) || null;
+    }
+
+    subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    notifyListeners() {
+        for (const listener of this.listeners) listener();
+    }
+
+    areAllCollapsed(roomId, containers) {
+        return containers.every((container) => readCollapsedState(safeLocalStorage(), roomId, container));
+    }
+
+    setCollapsedForRoom(roomId, containers, collapsed) {
+        for (const container of containers) {
+            writeCollapsedState(safeLocalStorage(), roomId, container.id, collapsed);
+        }
+        this.notifyListeners();
+    }
+}

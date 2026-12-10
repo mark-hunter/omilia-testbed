@@ -1,6 +1,6 @@
 # Omilia Testbed
 
-An experimental Element Web development environment for exploring Harmonia's Agora/Omilia presentation model. Element Web remains pinned as an upstream Git submodule; this E3 prototype keeps its minimal, reproducible source patch outside the submodule and applies it with Maven.
+An experimental Element Web development environment for exploring Harmonia's Agora/Omilia presentation model. Element Web remains pinned as an upstream Git submodule; the E3/E4 prototypes keep their minimal, reproducible source patches outside the submodule and apply them with Maven.
 
 ## Prerequisites
 
@@ -16,18 +16,19 @@ git clone --recurse-submodules <repository-url>
 cd omilia-testbed
 ```
 
-Build Element Web and install the locked frontend dependencies. This applies the E3 patch in the submodule worktree; the patch is reversible with `bash omilia-client/src/main/scripts/element-patches.sh revert` and is not committed to Element's history:
+Build Element Web and install the locked frontend dependencies. This applies the ordered E3/E4 patch series in the submodule worktree; the patches are reversible with `bash omilia-client/src/main/scripts/element-patches.sh revert` and are not committed to Element's history:
 
 ```bash
 mvn -pl omilia-client compile
 ```
 
-Do not run `mvn test` for this prototype: it invokes the full upstream suite (10,331 tests). Use the focused checks instead:
+Do not run `mvn test` for this prototype: it invokes the full upstream suite. Use the focused checks instead (Element tests are limited to two workers):
 
 ```bash
-omilia-client/target/node/node --test omilia-client/src/main/modules/omilia-navigation/model.test.js omilia-client/src/main/modules/omilia-navigation/index.test.js
+omilia-client/target/node/node --test omilia-client/src/main/modules/omilia-navigation/model.test.js omilia-client/src/main/modules/omilia-navigation/index.test.js omilia-client/src/main/modules/omilia-widget-containers/model.test.js omilia-client/src/main/modules/omilia-widget-containers/index.test.js
 cd element-web
-../omilia-client/target/node/node ../omilia-client/target/node/node_modules/pnpm/bin/pnpm.mjs exec vitest run apps/web/src/stores/spaces/SpaceStore.test.ts --maxWorkers=2
+../omilia-client/target/node/node ../omilia-client/target/node/node_modules/pnpm/bin/pnpm.mjs exec vitest run apps/web/src/components/structures/RoomView.test.tsx --maxWorkers=2 -t "room content module callbacks"
+../omilia-client/target/node/node ../omilia-client/target/node/node_modules/pnpm/bin/pnpm.mjs exec vitest run apps/web/src/stores/spaces/SpaceStore.test.ts apps/web/src/modules/ExtrasApi.test.tsx --maxWorkers=2
 cd ..
 ```
 
@@ -42,6 +43,18 @@ python3 dev-env/synapse/seed-navigation.py
 
 The seed command is idempotent: it resolves stable room aliases, then upserts entity metadata, avatars, and Space parent/child relations. It creates clinical and operational hierarchies with the same infusion-pump Room under Ward 4B and Medical Devices.
 
+For E4, start the two local demonstration services in separate terminals:
+
+```bash
+python3 dev-env/agora-sim/agora_config_server.py
+```
+
+```bash
+python3 dev-env/info-source/info_source_server.py
+```
+
+The Agora service reads `dev-env/agora-sim/widget-containers.json` for each request. Edit that file to change configured Room containers; the Element module polls for updates every 15 seconds. The independent information source listens on port 8092 and provides both a sandboxable HTML page and dynamic JSON status data. Both services bind to loopback and are demo-only.
+
 Start the Element development server:
 
 ```bash
@@ -50,7 +63,7 @@ mvn -pl omilia-client -Pdev com.github.eirslett:frontend-maven-plugin:2.0.2:pnpm
 
 Open <http://localhost:8080>. The testbed configuration connects to the local Synapse instance at <http://localhost:8008> using the server name `omilia.local`. The test account defaults to `testuser` / `test-password-local-only`; these credentials are for an isolated local experiment only.
 
-Stop Synapse with:
+Stop the two Python services with `Ctrl+C`, and stop Synapse with:
 
 ```bash
 docker compose -f dev-env/synapse/docker-compose.yml down
@@ -59,7 +72,7 @@ docker compose -f dev-env/synapse/docker-compose.yml down
 ## Project structure
 
 - The root Maven project provides version pins and aggregates the modules.
-- `omilia-client` owns Element Web config, the external navigation module, the reproducible Element patch, and Maven's native pnpm install/build wiring.
-- `element-web` is the upstream `v1.12.36` Git submodule; while this prototype is applied, its worktree has a documented local patch, but the gitlink, branch, and upstream history remain unchanged.
-- `dev-env/synapse` contains a local-only Matrix homeserver definition and helper scripts; it is environment configuration, not a Maven module.
-- `docs` records the upstream integration assessment, E3 navigation findings and maintenance implications, and the remaining E2–E7 experiment sequence.
+- `omilia-client` owns Element Web config, the external navigation and widget-container modules, the ordered reproducible Element patch series, and Maven's native pnpm install/build wiring.
+- `element-web` is the upstream `v1.12.36` Git submodule; while the prototype patch series is applied, its worktree has documented local changes, but the gitlink, branch, and upstream history remain unchanged.
+- `dev-env/synapse`, `dev-env/agora-sim`, and `dev-env/info-source` contain local-only homeserver, configuration, and content-source services; these are environment fixtures, not Maven modules.
+- `docs` records the upstream integration assessment, E3 navigation and E4 Widget Container findings, maintenance implications, and the remaining experiment sequence.

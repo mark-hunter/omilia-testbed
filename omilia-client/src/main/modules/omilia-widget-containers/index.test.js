@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+globalThis.window = {
+    React: {
+        Component: class {
+            constructor(props) {
+                this.props = props;
+            }
+
+            setState(update) {
+                this.state = { ...this.state, ...(typeof update === "function" ? update(this.state) : update) };
+            }
+        },
+        createElement: (type, props, ...children) => ({ type, props: props || {}, children }),
+    },
+    localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+    },
+};
+
+const { ContainerContent, RoomContainersHost, default: OmiliaWidgetContainersModule } = await import("./index.js");
+
+const configKey = "net.fhirfactory.harmonia.omilia-widget-containers";
+const configUrl = "http://localhost:8091/widget-containers.json";
+const roomA = "!room-a:omilia.local";
+const roomB = "!room-b:omilia.local";
+const aliasA = "#room-a:omilia.local";
+const aliasB = "#room-b:omilia.local";
+
+function makeApi(overrides = {}) {
+    const calls = { callback: null };
+    const api = {
+        config: {
+            get: () => ({
+                default_server_config: { "m.homeserver": { base_url: "http://localhost:8008" } },
+                [configKey]: {
+                    agoraConfigUrl: configUrl,
+                    allowedContentOrigins: ["http://localhost:8092"],
+                    pollSeconds: 30,
+                },
+            }),
+        },
+        client: { getHomeserverUrl: () => "http://localhost:8008" },
+        extras: { addRoomContentCallback: (callback) => (calls.callback = callback) },
+        ...overrides,
+    };
+    return { api, calls };
+}
+
+function response(data, ok = true) {
+    return { ok, status: ok ? 200 : 503, json: async () => data };
+}
+
+function roomConfig(roomAlias, id, title, sourcePath) {
+    return {
+        roomAlias,
+        containers: [
+            {
+                id,
+                type: "status-feed",
+                title,
+                source: `http://localhost:8092${sourcePath}`,
+                order: 1,
+                enabled: true,
+                presentation: { collapsed: false, height: 220 },
+                refreshSeconds: 30,
+            },
+        ],
+    };
+}
+
+test("load registers a keyed room host without waiting for the configuration service", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    globalThis.fetch = () => new Promise(() => {});
+    globalThis.setInterval = () => 1;
+    globalThis.clearInterval = () => {};
+    const { api, calls } = makeApi();
+    const module = new OmiliaWidgetContainersModule(api);
+
+    try {
+        await Promise.race([
+            module.load(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("load() blocked startup")), 100)),
+        ]);
+        const host = calls.callback(roomA);
+        assert.equal(host.type, RoomContainersHost);
+        assert.equal(host.props.key, roomA);
+        module.stop();
+    } finally {
+        globalThis.fetch = originalFetch;
+        globalThis.setInterval = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval;
+    }
+});
+
+test("configuration resolves managed room aliases and switches containers without leaking room content", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    globalThis.setInterval = () => 1;
+    globalThis.clearInterval = () => {};
+    globalThis.fetch = async (url) => {
+        const requestUrl = new URL(url);
+        if (requestUrl.href === configUrl) {
+            const roomAConfig = roomConfig(aliasA, "a-feed", "Room A feed", "/room-a");
+            roomAConfig.containers.push({
+                id: "a-note",
+                type: "notice",
+                title: "Room A note",
+                source: "Only for Room A",
+                order: 2,
+                enabled: true,
+                presentation: { collapsed: false, height: 120 },
+                refreshSeconds: 0,
+            });
+            return response({
+                managedRooms: [
+                    roomAConfig,
+                    roomConfig(aliasB, "b-feed", "Room B feed", "/room-b"),
+                ],
+            });
+        }
+        if (requestUrl.pathname.endsWith(encodeURIComponent(aliasA))) return response({ room_id: roomA });
+        if (requestUrl.pathname.endsWith(encodeURIComponent(aliasB))) return response({ room_id: roomB });
+        return response({}, false);
+    };
+
+    const { api, calls } = makeApi();
+    const module = new OmiliaWidgetContainersModule(api);
+    try {
+        await module.load();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(module.getContainersForRoom(roomA)[0].title, "Room A feed");
+        assert.equal(module.getContainersForRoom(roomB)[0].title, "Room B feed");
+        assert.equal(module.getContainersForRoom("!unmanaged:omilia.local").length, 0);
+        assert.equal(module.getRoomAlias(roomA), aliasA);
+
+        const hostAElement = calls.callback ? calls.callback(roomA) : new RoomContainersHost({ module, roomId: roomA });
+        const hostBElement = calls.callback ? calls.callback(roomB) : new RoomContainersHost({ module, roomId: roomB });
+        const hostA = new hostAElement.type(hostAElement.props);
+        const hostB = new hostBElement.type(hostBElement.props);
+        assert.deepEqual(
+            hostA.render().children.slice(1).map((child) => child.props.container.id),
+            ["a-feed", "a-note"],
+        );
+        assert.equal(hostB.render().children[1].props.container.title, "Room B feed");
+        assert.equal(new RoomContainersHost({ module, roomId: "!unmanaged:omilia.local" }).render(), null);
+    } finally {
+        module.stop();
+        globalThis.fetch = originalFetch;
+        globalThis.setInterval = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval;
+    }
+});
+
+test("Agora service failure fails closed and clears a previous room configuration", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+        if (new URL(url).href === configUrl) return response({ managedRooms: [roomConfig(aliasA, "a-feed", "Room A feed", "/room-a")] });
+        return response({ room_id: roomA });
+    };
+    const { api } = makeApi();
+    const module = new OmiliaWidgetContainersModule(api);
+    try {
+        await module.refresh();
+        assert.equal(module.getContainersForRoom(roomA).length, 1);
+        globalThis.fetch = async () => response({}, false);
+        await module.refresh();
+        assert.equal(module.getContainersForRoom(roomA).length, 0);
+    } finally {
+        module.stop();
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test("container content iframe is sandboxed and its refresh timer is cleared on unmount", () => {
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    let timerCallback;
+    let clearedTimer;
+    globalThis.setInterval = (callback) => {
+        timerCallback = callback;
+        return 42;
+    };
+    globalThis.clearInterval = (timer) => (clearedTimer = timer);
+
+    const container = {
+        id: "embed",
+        type: "iframe",
+        title: "Independent source",
+        source: "http://localhost:8092/info",
+        refreshSeconds: 10,
+        presentation: { collapsed: false, height: 220 },
+    };
+    const content = new ContainerContent({
+        container,
+        roomContext: { roomId: roomA, roomAlias: aliasA },
+        refreshKey: 0,
+    });
+    try {
+        content.componentDidMount();
+        const frame = content.render();
+        assert.equal(frame.props.sandbox, "allow-scripts");
+        assert.equal(frame.props.referrerPolicy, "no-referrer");
+        assert.equal(new URL(frame.props.src).searchParams.get("room_id"), roomA);
+        assert.equal(typeof timerCallback, "function");
+        content.componentWillUnmount();
+        assert.equal(clearedTimer, 42);
+    } finally {
+        globalThis.setInterval = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval;
+    }
+});

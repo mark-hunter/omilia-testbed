@@ -4,46 +4,56 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "${script_dir}/../../../.." && pwd)"
 element_dir="${repo_root}/element-web"
-patch_file="${script_dir}/../patches/element-web/0001-space-store-module-projections.patch"
+patch_dir="${script_dir}/../patches/element-web"
+patch_files=("${patch_dir}"/*.patch)
 
 apply_patch() {
+    local patch_file="$1"
+    shift
     sed -e '$a\' "${patch_file}" | git -C "${element_dir}" apply "$@"
 }
 
 fail_on_conflict() {
-    printf 'Element patch does not match the pinned source: %s\n' "${patch_file}" >&2
+    printf 'Element patch does not match the pinned source: %s\n' "$1" >&2
     exit 1
 }
 
 case "${1:-apply}" in
     apply)
-        if apply_patch --reverse --check 2>/dev/null; then
-            printf 'Element navigation patch is already applied.\n'
-        elif apply_patch --check; then
-            apply_patch
-            printf 'Applied Element navigation patch.\n'
-        else
-            fail_on_conflict
-        fi
+        for patch_file in "${patch_files[@]}"; do
+            if apply_patch "${patch_file}" --reverse --check 2>/dev/null; then
+                printf 'Element patch is already applied: %s\n' "${patch_file}"
+            elif apply_patch "${patch_file}" --check; then
+                apply_patch "${patch_file}"
+                printf 'Applied Element patch: %s\n' "${patch_file}"
+            else
+                fail_on_conflict "${patch_file}"
+            fi
+        done
         ;;
     check)
-        if apply_patch --reverse --check 2>/dev/null; then
-            printf 'Element navigation patch is applied.\n'
-        elif apply_patch --check; then
-            printf 'Element navigation patch applies cleanly.\n'
-        else
-            fail_on_conflict
-        fi
+        for patch_file in "${patch_files[@]}"; do
+            if apply_patch "${patch_file}" --reverse --check 2>/dev/null; then
+                printf 'Element patch is applied: %s\n' "${patch_file}"
+            elif apply_patch "${patch_file}" --check; then
+                printf 'Element patch applies cleanly: %s\n' "${patch_file}"
+            else
+                fail_on_conflict "${patch_file}"
+            fi
+        done
         ;;
     revert)
-        if apply_patch --reverse --check 2>/dev/null; then
-            apply_patch --reverse
-            printf 'Reverted Element navigation patch.\n'
-        elif apply_patch --check; then
-            printf 'Element navigation patch is not applied.\n'
-        else
-            fail_on_conflict
-        fi
+        for ((i = ${#patch_files[@]} - 1; i >= 0; i--)); do
+            patch_file="${patch_files[i]}"
+            if apply_patch "${patch_file}" --reverse --check 2>/dev/null; then
+                apply_patch "${patch_file}" --reverse
+                printf 'Reverted Element patch: %s\n' "${patch_file}"
+            elif apply_patch "${patch_file}" --check; then
+                printf 'Element patch is not applied: %s\n' "${patch_file}"
+            else
+                fail_on_conflict "${patch_file}"
+            fi
+        done
         ;;
     *)
         printf 'Usage: %s [apply|check|revert]\n' "$0" >&2

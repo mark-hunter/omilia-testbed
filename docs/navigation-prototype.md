@@ -33,7 +33,7 @@ The pinned revision exposes `getVisibleRoomBySpaceKey`, but `SpaceStore.getSpace
 - `apps/web/src/stores/spaces/SpaceStore.ts` — returns module-provided visible room IDs for registered panel keys and emits `UPDATE_SELECTED_SPACE` when the active module projection changes.
 - `apps/web/src/stores/spaces/SpaceStore.test.ts` — verifies room filtering and active-projection refresh.
 
-`omilia-client/src/main/scripts/element-patches.sh` has `check`, idempotent `apply`, and `revert` actions. Maven applies the patch during `initialize`; the Element submodule worktree is therefore dirty during the experiment, while the pinned gitlink, branch, and upstream history remain unchanged. A source-context mismatch fails fast. This experiment does not create a fork, branch, or commit; a maintained fork should be proposed for architect review only if this narrow patch becomes an ongoing product requirement.
+`omilia-client/src/main/scripts/element-patches.sh` has `check`, idempotent ordered `apply`, and reverse-order `revert` actions for the external patch series. Maven applies the series during `initialize`; the Element submodule worktree is therefore dirty during the experiment, while the pinned gitlink, branch, and upstream history remain unchanged. A source-context mismatch fails fast. This E3-specific projection patch remains separate from E4's Room-content slot patch. The experiment does not create a fork, branch, or commit; a maintained fork should be proposed for architect review only if these narrow patches become ongoing product requirements.
 
 ## Run and verify
 

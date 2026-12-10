@@ -9,10 +9,15 @@
     "integrations_ui_url": "",
     "integrations_rest_url": "",
     "integrations_widgets_urls": [],
-    "modules": ["/omilia/omilia-navigation/index.js"],
+    "modules": ["/omilia/omilia-navigation/index.js", "/omilia/omilia-widget-containers/index.js"],
     "net.fhirfactory.harmonia.omilia-navigation": {
         "entityEventType": "net.fhirfactory.harmonia.entity",
         "attentionSpaceKey": "omilia-attention"
+    },
+    "net.fhirfactory.harmonia.omilia-widget-containers": {
+        "agoraConfigUrl": "http://localhost:8091/widget-containers.json",
+        "allowedContentOrigins": ["http://localhost:8092"],
+        "pollSeconds": 15
     },
     "default_federate": false,
     "room_directory": {
