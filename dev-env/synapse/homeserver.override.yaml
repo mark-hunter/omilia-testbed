@@ -1,0 +1,3 @@
+public_baseurl: "http://localhost:8008/"
+enable_registration: false
+enable_registration_without_verification: false

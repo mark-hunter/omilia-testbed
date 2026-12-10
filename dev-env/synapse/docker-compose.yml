@@ -1,0 +1,17 @@
+services:
+  synapse:
+    image: matrixdotorg/synapse:v1.166.0
+    restart: unless-stopped
+    environment:
+      SYNAPSE_SERVER_NAME: omilia.local
+      SYNAPSE_REPORT_STATS: "no"
+      SYNAPSE_CONFIG_PATH: /data/homeserver.yaml
+    volumes:
+      - ./data:/data
+      - ./homeserver.override.yaml:/conf/homeserver.override.yaml:ro
+    ports:
+      - "127.0.0.1:8008:8008"
+    command:
+      - run
+      - --config-path=/data/homeserver.yaml
+      - --config-path=/conf/homeserver.override.yaml
