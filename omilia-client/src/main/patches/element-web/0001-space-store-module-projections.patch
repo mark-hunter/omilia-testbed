@@ -1,0 +1,90 @@
+diff --git a/apps/web/src/modules/ExtrasApi.ts b/apps/web/src/modules/ExtrasApi.ts
+--- a/apps/web/src/modules/ExtrasApi.ts
++++ b/apps/web/src/modules/ExtrasApi.ts
+@@ -20,7 +20,7 @@ export interface ModuleSpacePanelItem extends SpacePanelItemProps {
+     spaceKey: string;
+ }
+ 
+-enum ExtrasApiEvent {
++export enum ExtrasApiEvent {
+     SpacePanelItemsChanged = "SpacePanelItemsChanged",
+ }
+ 
+diff --git a/apps/web/src/stores/spaces/SpaceStore.ts b/apps/web/src/stores/spaces/SpaceStore.ts
+--- a/apps/web/src/stores/spaces/SpaceStore.ts
++++ b/apps/web/src/stores/spaces/SpaceStore.ts
+@@ -61,6 +61,7 @@ import { type SwitchSpacePayload } from "../../dispatcher/payloads/SwitchSpacePa
+ import { type AfterLeaveRoomPayload } from "../../dispatcher/payloads/AfterLeaveRoomPayload";
+ import { type SDKContextClass } from "../../contexts/SDKContextClass";
+ import { ModuleApi } from "../../modules/Api.ts";
++import { ExtrasApiEvent } from "../../modules/ExtrasApi.ts";
+ 
+ const ACTIVE_SPACE_LS_KEY = "mx_active_space";
+ 
+@@ -140,10 +141,18 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
+     ) {
+         super(dispatcher, {});
+ 
++        ModuleApi.instance.extras.on(ExtrasApiEvent.SpacePanelItemsChanged, this.onModuleSpacePanelItemsChanged);
++
+         SettingsStore.monitorSetting("Spaces.allRoomsInHome", null);
+         SettingsStore.monitorSetting("Spaces.enabledMetaSpaces", null);
+         SettingsStore.monitorSetting("Spaces.showPeopleInSpace", null);
+     }
+ 
++    private onModuleSpacePanelItemsChanged = (): void => {
++        if (ModuleApi.instance.extras.visibleRoomBySpaceKey.has(this.activeSpace)) {
++            this.emit(UPDATE_SELECTED_SPACE, this.activeSpace);
++        }
++    };
++
+     /**
+      * A promise that resolves when the space store is ready.
+@@ -464,6 +472,11 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
+         includeDescendantSpaces = true,
+         useCache = true,
+     ): Set<string> => {
++        if (ModuleApi.instance.extras.spacePanelItems.has(space)) {
++            const getVisibleRoomIds = ModuleApi.instance.extras.visibleRoomBySpaceKey.get(space);
++            if (getVisibleRoomIds) return new Set(getVisibleRoomIds());
++        }
++
+         if (space === MetaSpace.Home && this.allRoomsInHome) {
+             return new Set(this.matrixClient!.getVisibleRooms().map((r) => r.roomId));
+         }
+diff --git a/apps/web/src/stores/spaces/SpaceStore.test.ts b/apps/web/src/stores/spaces/SpaceStore.test.ts
+--- a/apps/web/src/stores/spaces/SpaceStore.test.ts
++++ b/apps/web/src/stores/spaces/SpaceStore.test.ts
+@@ -47,4 +47,5 @@
+ import { storeRoomAliasInCache } from "../../RoomAliasCache.ts";
++import { ModuleApi } from "../../modules/Api.ts";
+ 
+ vi.useFakeTimers();
+ 
+@@ -937,4 +938,26 @@ describe("SpaceStore", () => {
+             expect(store.activeSpace).toBe(space2);
+         });
+ 
++        it("uses module-provided rooms and refreshes an active module space", () => {
++            const moduleSpace = "test-module-space";
++            const moduleRoomIds = [room1, room2];
++            const item = { label: "Test module space", onSelected: vi.fn() };
++            ModuleApi.instance.extras.getVisibleRoomBySpaceKey(moduleSpace, () => moduleRoomIds);
++            ModuleApi.instance.extras.setSpacePanelItem(moduleSpace, item);
++
++            try {
++                expect(store.getSpaceFilteredRoomIds(moduleSpace)).toEqual(new Set([room1, room2]));
++                store.setActiveSpace(moduleSpace, false);
++                fn.mockClear();
++                moduleRoomIds.push(room3);
++                ModuleApi.instance.extras.setSpacePanelItem(moduleSpace, item);
++                expect(store.getSpaceFilteredRoomIds(moduleSpace)).toEqual(new Set([room1, room2, room3]));
++                expect(fn).toHaveBeenCalledWith(UPDATE_SELECTED_SPACE, moduleSpace);
++            } finally {
++                store.setActiveSpace(MetaSpace.Home, false);
++                ModuleApi.instance.extras.spacePanelItems.delete(moduleSpace);
++                ModuleApi.instance.extras.visibleRoomBySpaceKey.delete(moduleSpace);
++            }
++        });
++
+         it("switch to unknown space is a nop", async () => {

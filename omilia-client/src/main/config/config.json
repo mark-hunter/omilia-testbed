@@ -9,6 +9,11 @@
     "integrations_ui_url": "",
     "integrations_rest_url": "",
     "integrations_widgets_urls": [],
+    "modules": ["/omilia/omilia-navigation/index.js"],
+    "net.fhirfactory.harmonia.omilia-navigation": {
+        "entityEventType": "net.fhirfactory.harmonia.entity",
+        "attentionSpaceKey": "omilia-attention"
+    },
     "default_federate": false,
     "room_directory": {
         "servers": []
