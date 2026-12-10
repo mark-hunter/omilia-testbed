@@ -21,6 +21,13 @@ function errorText(error) {
     return error instanceof Error ? error.message : "Unable to load information";
 }
 
+function presentationTheme() {
+    if (typeof document === "undefined" || !document.body) return undefined;
+    const themeClass = [...document.body.classList].find((className) => className.startsWith("cpd-theme-"));
+    if (!themeClass) return undefined;
+    return themeClass.toLowerCase().includes("dark") ? "dark" : "light";
+}
+
 function safeConfigurationUrl(value) {
     if (typeof value !== "string") return null;
     try {
@@ -215,7 +222,7 @@ export class RoomContainersHost extends React.Component {
         const containers = module.getContainersForRoom(roomId);
         if (!containers.length) return null;
 
-        const roomContext = { roomId, roomAlias: module.getRoomAlias(roomId) };
+        const roomContext = { roomId, roomAlias: module.getRoomAlias(roomId), theme: presentationTheme() };
         return React.createElement(
             "section",
             {

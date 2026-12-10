@@ -11,6 +11,7 @@
 
     <modules>
         <module>omilia-client</module>
+        <module>iris-entity-panel</module>
     </modules>
 
     <properties>

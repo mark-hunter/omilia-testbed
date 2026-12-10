@@ -16,7 +16,7 @@
     },
     "net.fhirfactory.harmonia.omilia-widget-containers": {
         "agoraConfigUrl": "http://localhost:8091/widget-containers.json",
-        "allowedContentOrigins": ["http://localhost:8092"],
+        "allowedContentOrigins": ["http://localhost:8092", "http://localhost:8093"],
         "pollSeconds": 15
     },
     "default_federate": false,

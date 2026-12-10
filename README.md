@@ -55,6 +55,15 @@ python3 dev-env/info-source/info_source_server.py
 
 The Agora service reads `dev-env/agora-sim/widget-containers.json` for each request. Edit that file to change configured Room containers; the Element module polls for updates every 15 seconds. The independent information source listens on port 8092 and provides both a sandboxable HTML page and dynamic JSON status data. Both services bind to loopback and are demo-only.
 
+For E5, install/build the independent Vue 3 / PrimeVue application and run its dev server in another terminal:
+
+```bash
+mvn -pl iris-entity-panel compile
+mvn -pl iris-entity-panel -Pdev com.github.eirslett:frontend-maven-plugin:2.0.2:pnpm@start-iris-dev-server
+```
+
+The app is available at <http://localhost:8093> on its own; its standalone context picker can switch between the simulated pump and triage entities. The same app is configured in the Agora fixture for the pump and triage Rooms. See `docs/vue-widget-integration.md` for the context contract, security boundaries, focused checks, and integration assessment.
+
 Start the Element development server:
 
 ```bash
@@ -73,6 +82,7 @@ docker compose -f dev-env/synapse/docker-compose.yml down
 
 - The root Maven project provides version pins and aggregates the modules.
 - `omilia-client` owns Element Web config, the external navigation and widget-container modules, the ordered reproducible Element patch series, and Maven's native pnpm install/build wiring.
+- `iris-entity-panel` owns the independent Vue/PrimeVue entity panel, its simulated API, and its own Maven-driven pnpm build/test/dev workflows.
 - `element-web` is the upstream `v1.12.36` Git submodule; while the prototype patch series is applied, its worktree has documented local changes, but the gitlink, branch, and upstream history remain unchanged.
 - `dev-env/synapse`, `dev-env/agora-sim`, and `dev-env/info-source` contain local-only homeserver, configuration, and content-source services; these are environment fixtures, not Maven modules.
-- `docs` records the upstream integration assessment, E3 navigation and E4 Widget Container findings, maintenance implications, and the remaining experiment sequence.
+- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, maintenance implications, and the remaining experiment sequence.

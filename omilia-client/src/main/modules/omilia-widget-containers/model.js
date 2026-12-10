@@ -1,6 +1,9 @@
 const CONTAINER_TYPES = new Set(["iframe", "status-feed", "notice"]);
 const SECRET_PARAMETER = /token|auth|secret|password|credential|api[-_]?key|access[-_]?key/i;
 const ROOM_ALIAS = /^#[^:\s]+:\S+$/;
+const ENTITY_ID = /^urn:uuid:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const ENTITY_TYPES = new Set(["device", "room"]);
+const ENTITY_SCOPES = new Set(["operational", "clinical"]);
 
 function normalizedOrigins(origins) {
     return new Set(
@@ -46,6 +49,24 @@ function normalizedContainer(input, origins) {
     const source = type === "notice" ? input.source : allowedSource(input.source, origins);
     if (typeof source !== "string" || !source || source.length > 2048) return null;
 
+    let context;
+    if (input.context !== undefined) {
+        if (type !== "iframe" || !input.context || typeof input.context !== "object" || Array.isArray(input.context)) return null;
+        const entity = input.context.entity;
+        if (
+            !entity ||
+            typeof entity !== "object" ||
+            Array.isArray(entity) ||
+            !ENTITY_TYPES.has(entity.type) ||
+            typeof entity.instance !== "string" ||
+            !ENTITY_ID.test(entity.instance) ||
+            !ENTITY_SCOPES.has(entity.scope)
+        ) {
+            return null;
+        }
+        context = { entity: { type: entity.type, instance: entity.instance, scope: entity.scope } };
+    }
+
     const presentation = input.presentation && typeof input.presentation === "object" ? input.presentation : {};
     const height = Number.isFinite(presentation.height) ? Math.min(600, Math.max(100, presentation.height)) : 220;
     const refreshSeconds = Number.isFinite(input.refreshSeconds)
@@ -63,6 +84,7 @@ function normalizedContainer(input, origins) {
             collapsed: presentation.collapsed === true,
             height,
         },
+        ...(context ? { context } : {}),
         refreshSeconds,
     };
 }
@@ -97,6 +119,15 @@ export function buildContentUrl(container, roomContext) {
     const url = new URL(container.source);
     url.searchParams.set("room_id", roomContext.roomId);
     if (roomContext.roomAlias) url.searchParams.set("room_alias", roomContext.roomAlias);
+    if (container.context?.entity) {
+        url.searchParams.set("context_version", "1");
+        url.searchParams.set("entity_type", container.context.entity.type);
+        url.searchParams.set("entity_instance", container.context.entity.instance);
+        url.searchParams.set("entity_scope", container.context.entity.scope);
+    }
+    if (roomContext.theme === "light" || roomContext.theme === "dark") {
+        url.searchParams.set("theme", roomContext.theme);
+    }
     return url.href;
 }
 

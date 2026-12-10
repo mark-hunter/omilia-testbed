@@ -39,3 +39,9 @@ build/
 ### Mac OS ###
 .DS_Store
 .idea/encodings.xml
+
+# Node.js / pnpm dependencies
+**/node_modules/
+
+# Generated frontend build output
+**/dist/

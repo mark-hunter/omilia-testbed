@@ -34,6 +34,23 @@
                     "refreshSeconds": 0
                 },
                 {
+                    "id": "entity-panel",
+                    "type": "iframe",
+                    "title": "Iris entity panel",
+                    "source": "http://localhost:8093/",
+                    "order": 25,
+                    "enabled": true,
+                    "context": {
+                        "entity": {
+                            "type": "device",
+                            "instance": "urn:uuid:50000000-0000-4000-8000-000000000001",
+                            "scope": "operational"
+                        }
+                    },
+                    "presentation": { "collapsed": false, "height": 320 },
+                    "refreshSeconds": 0
+                },
+                {
                     "id": "disabled-example",
                     "type": "notice",
                     "title": "Disabled example",
@@ -66,6 +83,23 @@
                     "order": 20,
                     "enabled": true,
                     "presentation": { "collapsed": false, "height": 120 },
+                    "refreshSeconds": 0
+                },
+                {
+                    "id": "entity-panel",
+                    "type": "iframe",
+                    "title": "Iris entity panel",
+                    "source": "http://localhost:8093/",
+                    "order": 30,
+                    "enabled": true,
+                    "context": {
+                        "entity": {
+                            "type": "room",
+                            "instance": "urn:uuid:40000000-0000-4000-8000-000000000001",
+                            "scope": "clinical"
+                        }
+                    },
+                    "presentation": { "collapsed": false, "height": 320 },
                     "refreshSeconds": 0
                 }
             ]

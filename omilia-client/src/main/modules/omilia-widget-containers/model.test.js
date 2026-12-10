@@ -9,7 +9,7 @@ import {
     writeCollapsedState,
 } from "./model.js";
 
-const allowedOrigins = ["http://localhost:8092"];
+const allowedOrigins = ["http://localhost:8092", "http://localhost:8093"];
 const roomAlias = "#pump-1:omilia.local";
 
 function container(id, overrides = {}) {
@@ -82,6 +82,77 @@ test("content references receive explicit room context without credentials", () 
     assert.equal(source.searchParams.get("room_id"), "!room:omilia.local");
     assert.equal(source.searchParams.get("room_alias"), roomAlias);
     assert.equal(source.searchParams.has("access_token"), false);
+});
+
+test("entity context is validated and isolated in each Room iframe URL", () => {
+    const pumpContext = {
+        entity: {
+            type: "device",
+            instance: "urn:uuid:50000000-0000-4000-8000-000000000001",
+            scope: "operational",
+        },
+    };
+    const triageContext = {
+        entity: {
+            type: "room",
+            instance: "urn:uuid:40000000-0000-4000-8000-000000000001",
+            scope: "clinical",
+        },
+    };
+    const configuration = parseAgoraConfiguration(
+        {
+            managedRooms: [
+                { roomAlias, containers: [container("pump-panel", { type: "iframe", source: "http://localhost:8093/", context: pumpContext })] },
+                { roomAlias: "#room-triage:omilia.local", containers: [container("triage-panel", { type: "iframe", source: "http://localhost:8093/", context: triageContext })] },
+            ],
+        },
+        allowedOrigins,
+    );
+    const pump = new URL(buildContentUrl(configuration.get(roomAlias)[0], {
+        roomId: "!pump:omilia.local",
+        roomAlias,
+        theme: "dark",
+    }));
+    const triage = new URL(buildContentUrl(configuration.get("#room-triage:omilia.local")[0], {
+        roomId: "!triage:omilia.local",
+        roomAlias: "#room-triage:omilia.local",
+        theme: "light",
+    }));
+
+    assert.equal(pump.searchParams.get("context_version"), "1");
+    assert.equal(pump.searchParams.get("entity_instance"), pumpContext.entity.instance);
+    assert.equal(pump.searchParams.get("entity_scope"), "operational");
+    assert.equal(pump.searchParams.get("room_id"), "!pump:omilia.local");
+    assert.equal(pump.searchParams.get("theme"), "dark");
+    assert.equal(triage.searchParams.get("entity_instance"), triageContext.entity.instance);
+    assert.equal(triage.searchParams.get("entity_type"), "room");
+    assert.equal(triage.searchParams.get("room_id"), "!triage:omilia.local");
+    assert.equal(triage.searchParams.get("theme"), "light");
+    assert.notEqual(pump.searchParams.get("entity_instance"), triage.searchParams.get("entity_instance"));
+});
+
+test("invalid entity context fails closed while context-free E4 containers remain compatible", () => {
+    const parsed = parseAgoraConfiguration(
+        {
+            managedRooms: [
+                {
+                    roomAlias,
+                    containers: [
+                        container("bad-context", {
+                            type: "iframe",
+                            source: "http://localhost:8093/",
+                            context: { entity: { type: "device", instance: "not-an-entity-id", scope: "operational" } },
+                        }),
+                        container("legacy-iframe", { type: "iframe", source: "http://localhost:8092/info" }),
+                    ],
+                },
+            ],
+        },
+        allowedOrigins,
+    );
+
+    assert.deepEqual(parsed.get(roomAlias).map(({ id }) => id), ["legacy-iframe"]);
+    assert.equal(parsed.get(roomAlias)[0].context, undefined);
 });
 
 test("collapsed presentation state is isolated by room and overrides the configured default", () => {

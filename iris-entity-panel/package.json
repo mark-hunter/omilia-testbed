@@ -1,0 +1,26 @@
+{
+  "name": "@harmonia/iris-entity-panel",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 8093",
+    "build": "vite build",
+    "serve": "node server/serve.mjs",
+    "test": "vitest run --maxWorkers=2"
+  },
+  "dependencies": {
+    "@primeuix/themes": "^1.2.3",
+    "primeicons": "^7.0.0",
+    "primevue": "^4.3.2",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^16.8.1",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}
