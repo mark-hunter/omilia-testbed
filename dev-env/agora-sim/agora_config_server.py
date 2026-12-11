@@ -8,7 +8,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
-CONFIG_PATH = Path(__file__).with_name("widget-containers.json")
+CONFIG_PATHS = {
+    "/widget-containers.json": Path(__file__).with_name("widget-containers.json"),
+    "/presentation-endpoints.json": Path(__file__).with_name("presentation-endpoints.json"),
+}
 PORT = int(os.environ.get("AGORA_SIM_PORT", "8091"))
 
 
@@ -25,12 +28,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if urlsplit(self.path).path != "/widget-containers.json":
+        config_path = CONFIG_PATHS.get(urlsplit(self.path).path)
+        if not config_path:
             self.send_error(404)
             return
 
         try:
-            payload = CONFIG_PATH.read_bytes()
+            payload = config_path.read_bytes()
             json.loads(payload)
         except (OSError, json.JSONDecodeError) as error:
             self.send_error(500, f"Unable to read Agora configuration: {error}")

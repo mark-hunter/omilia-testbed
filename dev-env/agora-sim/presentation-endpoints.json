@@ -1,0 +1,30 @@
+{
+    "version": 1,
+    "endpoints": [
+        {
+            "app": "omilia",
+            "url": "http://localhost:8080/",
+            "transport": { "type": "hash-route", "route": "harmonia-navigate" },
+            "pages": [
+                { "id": "collaboration-room", "scopes": ["timeline", "information"], "entityTypes": ["device", "room", "location"] }
+            ]
+        },
+        {
+            "app": "iris-entity-panel",
+            "url": "http://localhost:8093/",
+            "transport": { "type": "query" },
+            "hostsEmbedded": true,
+            "pages": [
+                { "id": "entity-overview", "scopes": ["attributes", "activity"], "entityTypes": ["device", "room", "location"] }
+            ]
+        },
+        {
+            "app": "iris-workflow",
+            "url": "http://localhost:8094/",
+            "transport": { "type": "query" },
+            "pages": [
+                { "id": "workflow-activity", "scopes": ["tasks", "timeline"], "entityTypes": ["device", "room", "location"] }
+            ]
+        }
+    ]
+}

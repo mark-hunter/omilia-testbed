@@ -1,9 +1,16 @@
 import {
     buildContentUrl,
     parseAgoraConfiguration,
+    parseAgoraNavigationConfiguration,
     readCollapsedState,
     writeCollapsedState,
 } from "./model.js";
+import {
+    parseEndpointRegistry,
+    parseNavigationRequest,
+    resolveNavigationUrl,
+    validateNavigationContext,
+} from "../harmonia-navigation-contract/navigation-contract.js";
 
 const React = window.React;
 const CONFIG_KEY = "net.fhirfactory.harmonia.omilia-widget-containers";
@@ -119,6 +126,7 @@ export class ContainerContent extends React.Component {
                 sandbox: "allow-scripts",
                 referrerPolicy: "no-referrer",
                 loading: "lazy",
+                ref: (frame) => this.props.module?.registerNavigationFrame(container, roomContext, frame),
                 style: { border: 0, height: `${container.presentation.height}px`, width: "100%" },
             });
         }
@@ -196,6 +204,7 @@ export class WidgetContainerCard extends React.Component {
                     React.createElement(ContainerContent, {
                         key: `${roomId}:${container.id}`,
                         container,
+                        module: this.props.module,
                         roomContext,
                         refreshKey: this.state.refreshKey,
                     }),
@@ -222,7 +231,7 @@ export class RoomContainersHost extends React.Component {
         const containers = module.getContainersForRoom(roomId);
         if (!containers.length) return null;
 
-        const roomContext = { roomId, roomAlias: module.getRoomAlias(roomId), theme: presentationTheme() };
+        const roomContext = { roomId, roomAlias: module.getRoomAlias(roomId), hostOrigin: window.location.origin, theme: presentationTheme() };
         return React.createElement(
             "section",
             {
@@ -254,6 +263,7 @@ export class RoomContainersHost extends React.Component {
                     key: `${roomId}:${container.id}`,
                     container,
                     roomId,
+                    module,
                     roomContext,
                     presentationVersion: this.state.presentationVersion,
                 }),
@@ -269,10 +279,17 @@ export default class OmiliaWidgetContainersModule {
         this.api = api;
         this.moduleConfig = api.config.get()[CONFIG_KEY] || {};
         this.agoraConfigUrl = safeConfigurationUrl(this.moduleConfig.agoraConfigUrl);
+        this.presentationEndpointsUrl = safeConfigurationUrl(this.moduleConfig.presentationEndpointsUrl);
         this.allowedContentOrigins = this.moduleConfig.allowedContentOrigins || [];
+        this.allowedEndpointOrigins = this.moduleConfig.allowedEndpointOrigins || [];
         this.configuration = new Map();
+        this.navigationByAlias = new Map();
+        this.navigationByRoomId = new Map();
         this.containersByRoomId = new Map();
         this.aliasByRoomId = new Map();
+        this.navigationFrames = new Map();
+        this.frameKeys = new Map();
+        this.presentationEndpoints = new Map();
         this.listeners = new Set();
         this.refreshing = false;
         this.stopped = false;
@@ -290,17 +307,23 @@ export default class OmiliaWidgetContainersModule {
         this.api.extras.addRoomContentCallback((roomId) =>
             React.createElement(RoomContainersHost, { key: roomId, module: this, roomId }),
         );
+        window.addEventListener("message", this.onNavigationMessage);
         this.pollTimer = setInterval(() => this.refresh(), this.pollSeconds * 1000);
         this.refresh().catch((error) => console.warn("[omilia-widget-containers] Configuration refresh failed", error));
     }
 
     stop() {
         this.stopped = true;
+        window.removeEventListener("message", this.onNavigationMessage);
         if (this.pollTimer !== undefined) clearInterval(this.pollTimer);
         this.pollTimer = undefined;
         this.configuration = new Map();
         this.containersByRoomId = new Map();
         this.aliasByRoomId = new Map();
+        this.navigationByAlias = new Map();
+        this.navigationByRoomId = new Map();
+        this.navigationFrames.clear();
+        this.frameKeys.clear();
         this.notifyListeners();
     }
 
@@ -319,21 +342,28 @@ export default class OmiliaWidgetContainersModule {
                 headers: { Accept: "application/json" },
             });
             if (!response.ok) throw new Error(`Agora configuration returned ${response.status}`);
-            const parsed = parseAgoraConfiguration(await response.json(), this.allowedContentOrigins);
+            const agoraConfig = await response.json();
+            const parsed = parseAgoraConfiguration(agoraConfig, this.allowedContentOrigins);
+            const navigationByAlias = parseAgoraNavigationConfiguration(agoraConfig);
+            await this.refreshPresentationEndpoints();
             const resolvedRooms = await Promise.all(
-                Array.from(parsed.keys()).map(async (roomAlias) => [roomAlias, await this.resolveRoomAlias(roomAlias)]),
+                Array.from(new Set([...parsed.keys(), ...navigationByAlias.keys()])).map(async (roomAlias) => [roomAlias, await this.resolveRoomAlias(roomAlias)]),
             );
             if (this.stopped) return;
 
             const containersByRoomId = new Map();
             const aliasByRoomId = new Map();
+            const navigationByRoomId = new Map();
             for (const [roomAlias, roomId] of resolvedRooms) {
                 const containers = parsed.get(roomAlias);
-                if (!roomId || !containers.length || containersByRoomId.has(roomId)) continue;
-                containersByRoomId.set(roomId, containers);
+                if (!roomId || aliasByRoomId.has(roomId)) continue;
                 aliasByRoomId.set(roomId, roomAlias);
+                if (containers?.length) containersByRoomId.set(roomId, containers);
+                if (navigationByAlias.has(roomAlias)) navigationByRoomId.set(roomId, navigationByAlias.get(roomAlias));
             }
             this.configuration = parsed;
+            this.navigationByAlias = navigationByAlias;
+            this.navigationByRoomId = navigationByRoomId;
             this.containersByRoomId = containersByRoomId;
             this.aliasByRoomId = aliasByRoomId;
             this.notifyListeners();
@@ -346,6 +376,61 @@ export default class OmiliaWidgetContainersModule {
             this.refreshing = false;
         }
     }
+
+    async refreshPresentationEndpoints() {
+        this.presentationEndpoints = new Map();
+        if (!this.presentationEndpointsUrl) return;
+        try {
+            const response = await fetch(this.presentationEndpointsUrl, {
+                cache: "no-store",
+                credentials: "omit",
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) throw new Error(`Presentation registry returned ${response.status}`);
+            this.presentationEndpoints = parseEndpointRegistry(await response.json(), this.allowedEndpointOrigins);
+        } catch (error) {
+            console.warn("[omilia-widget-containers] Presentation registry unavailable; embedded navigation is disabled", error);
+        }
+    }
+
+    registerNavigationFrame(container, roomContext, frame) {
+        if (!container.allowNavigationRequests) return;
+        const key = `${roomContext.roomId}:${container.id}`;
+        const previous = this.frameKeys.get(key);
+        if (previous) this.navigationFrames.delete(previous);
+        this.frameKeys.delete(key);
+        if (!frame?.contentWindow) return;
+        const source = frame.contentWindow;
+        this.navigationFrames.set(source, { roomId: roomContext.roomId, containerId: container.id });
+        this.frameKeys.set(key, source);
+    }
+
+    onNavigationMessage = (event) => {
+        const frame = this.navigationFrames.get(event.source);
+        if (!frame || event.origin !== "null" || !this.presentationEndpoints.size) return;
+        const userActivation = window.navigator?.userActivation;
+        if (userActivation && userActivation.isActive !== true) return;
+        const roomNavigation = this.navigationByRoomId.get(frame.roomId);
+        if (!roomNavigation) return;
+        try {
+            const requestedContext = parseNavigationRequest(event.data);
+            const entity = Array.from(roomNavigation.entities.values()).find((candidate) =>
+                candidate.type === requestedContext.target.entity.type && candidate.instance === requestedContext.target.entity.instance,
+            );
+            if (!entity) throw new TypeError("Embedded navigation entity is not configured for this Room");
+            const context = validateNavigationContext({
+                ...requestedContext,
+                source: {
+                    app: "omilia",
+                    entity: { ...entity, scope: requestedContext.target.entity.scope },
+                    ui: { page: "collaboration-room", scope: "timeline" },
+                },
+            });
+            window.location.assign(resolveNavigationUrl(context, this.presentationEndpoints));
+        } catch (error) {
+            console.warn("[omilia-widget-containers] Rejected embedded navigation request", error);
+        }
+    };
 
     async resolveRoomAlias(roomAlias) {
         const homeserverUrl =
@@ -377,8 +462,12 @@ export default class OmiliaWidgetContainersModule {
 
     clearConfiguration() {
         this.configuration = new Map();
+        this.navigationByAlias = new Map();
+        this.navigationByRoomId = new Map();
         this.containersByRoomId = new Map();
         this.aliasByRoomId = new Map();
+        this.navigationFrames.clear();
+        this.frameKeys.clear();
         this.notifyListeners();
     }
 

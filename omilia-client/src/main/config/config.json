@@ -9,15 +9,22 @@
     "integrations_ui_url": "",
     "integrations_rest_url": "",
     "integrations_widgets_urls": [],
-    "modules": ["/omilia/omilia-navigation/index.js", "/omilia/omilia-widget-containers/index.js"],
+    "modules": ["/omilia/omilia-navigation/index.js", "/omilia/omilia-widget-containers/index.js", "/omilia/omilia-contextual-navigation/index.js"],
     "net.fhirfactory.harmonia.omilia-navigation": {
         "entityEventType": "net.fhirfactory.harmonia.entity",
         "attentionSpaceKey": "omilia-attention"
     },
     "net.fhirfactory.harmonia.omilia-widget-containers": {
         "agoraConfigUrl": "http://localhost:8091/widget-containers.json",
-        "allowedContentOrigins": ["http://localhost:8092", "http://localhost:8093"],
+        "presentationEndpointsUrl": "http://localhost:8091/presentation-endpoints.json",
+        "allowedContentOrigins": ["http://localhost:8092", "http://localhost:8093", "http://localhost:8094"],
+        "allowedEndpointOrigins": ["http://localhost:8080", "http://localhost:8093", "http://localhost:8094"],
         "pollSeconds": 15
+    },
+    "net.fhirfactory.harmonia.omilia-contextual-navigation": {
+        "agoraConfigUrl": "http://localhost:8091/widget-containers.json",
+        "presentationEndpointsUrl": "http://localhost:8091/presentation-endpoints.json",
+        "allowedEndpointOrigins": ["http://localhost:8080", "http://localhost:8093", "http://localhost:8094"]
     },
     "default_federate": false,
     "room_directory": {

@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { handleEntityRequest } from "./api.mjs";
+import { handleEntityRequest, handleTasksRequest } from "./api.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 const mimeTypes = new Map([
@@ -16,15 +16,16 @@ const mimeTypes = new Map([
   [".woff2", "font/woff2"],
 ]);
 const securityHeaders = {
-  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self' http://localhost:8080 http://127.0.0.1:8080",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://localhost:8091; frame-ancestors 'self' http://localhost:8080 http://127.0.0.1:8080",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url || "/", "http://localhost");
-  if (url.pathname.startsWith("/api/v1/entities")) {
-    const result = await handleEntityRequest(request.method, url, request.headers.origin || "");
+  if (url.pathname.startsWith("/api/v1/entities") || url.pathname.startsWith("/api/v1/tasks")) {
+    const handler = url.pathname.startsWith("/api/v1/tasks") ? handleTasksRequest : handleEntityRequest;
+    const result = await handler(request.method, url, request.headers.origin || "");
     response.writeHead(result.status, result.headers);
     response.end(result.status === 204 ? undefined : JSON.stringify(result.body));
     return;

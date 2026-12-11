@@ -64,6 +64,19 @@ mvn -pl iris-entity-panel -Pdev com.github.eirslett:frontend-maven-plugin:2.0.2:
 
 The app is available at <http://localhost:8093> on its own; its standalone context picker can switch between the simulated pump and triage entities. The same app is configured in the Agora fixture for the pump and triage Rooms. See `docs/vue-widget-integration.md` for the context contract, security boundaries, focused checks, and integration assessment.
 
+## E6 — Contextual navigation
+
+E6 adds the framework-independent, versioned navigation representation documented in `harmonia-navigation-contract/README.md`, with the transport and security assessment in `docs/e6-contextual-navigation.md`. The Agora simulator now serves both `widget-containers.json` and `presentation-endpoints.json`. The Iris codebase can run as two independent presentation endpoints from the same Vue application:
+
+Run the following commands in separate terminals:
+
+```bash
+PORT=8093 mvn -pl iris-entity-panel -Pdev com.github.eirslett:frontend-maven-plugin:2.0.2:pnpm@start-iris-dev-server
+PORT=8094 mvn -pl iris-entity-panel -Pdev com.github.eirslett:frontend-maven-plugin:2.0.2:pnpm@start-iris-dev-server
+```
+
+The E6 fixture uses Omilia at <http://localhost:8080>, standalone Iris entity presentation at <http://localhost:8093>, and the independently hosted Iris workflow presentation at <http://localhost:8094>. Embedded Iris navigation is mediated by the Omilia host; standalone cross-application navigation uses registry-resolved deep links. These examples remain simulated and do not provide production authorization.
+
 Start the Element development server:
 
 ```bash
@@ -85,4 +98,4 @@ docker compose -f dev-env/synapse/docker-compose.yml down
 - `iris-entity-panel` owns the independent Vue/PrimeVue entity panel, its simulated API, and its own Maven-driven pnpm build/test/dev workflows.
 - `element-web` is the upstream `v1.12.36` Git submodule; while the prototype patch series is applied, its worktree has documented local changes, but the gitlink, branch, and upstream history remain unchanged.
 - `dev-env/synapse`, `dev-env/agora-sim`, and `dev-env/info-source` contain local-only homeserver, configuration, and content-source services; these are environment fixtures, not Maven modules.
-- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, maintenance implications, and the remaining experiment sequence.
+- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, E6 contextual navigation, maintenance implications, and the remaining experiment sequence.

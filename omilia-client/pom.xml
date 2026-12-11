@@ -177,6 +177,47 @@
                             </resources>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>copy-omilia-contextual-navigation-module</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.basedir}/../element-web/apps/web/webapp/omilia/omilia-contextual-navigation</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/src/main/modules/omilia-contextual-navigation</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>*.js</include>
+                                    </includes>
+                                    <excludes>
+                                        <exclude>*.test.js</exclude>
+                                    </excludes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>copy-harmonia-navigation-contract</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.basedir}/../element-web/apps/web/webapp/omilia/harmonia-navigation-contract</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../harmonia-navigation-contract</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>navigation-contract.js</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

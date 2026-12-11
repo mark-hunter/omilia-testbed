@@ -2,11 +2,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import PrimeVue from "primevue/config";
 import App from "./App.vue";
+import { deserializeNavigationContext, serializeNavigationContext } from "../../harmonia-navigation-contract/navigation-contract.js";
 
 const pump = "urn:uuid:50000000-0000-4000-8000-000000000001";
 const triage = "urn:uuid:40000000-0000-4000-8000-000000000001";
 const pumpContext = "?context_version=1&entity_type=device&entity_instance=" + encodeURIComponent(pump) +
   "&entity_scope=operational&room_id=!pump:omilia.local&room_alias=%23room-infusion-pump:omilia.local";
+const workflowMode = Number(window.location.port || 8093) === 8094;
+const currentApp = workflowMode ? "iris-workflow" : "iris-entity-panel";
+const currentPage = workflowMode ? "workflow-activity" : "entity-overview";
+const currentScope = workflowMode ? "tasks" : "activity";
+const endpointRegistry = {
+  version: 1,
+  endpoints: [
+    { app: "omilia", url: "http://localhost:8080/", transport: { type: "hash-route", route: "harmonia-navigate" }, pages: [{ id: "collaboration-room", scopes: ["timeline", "information"], entityTypes: ["device", "room", "location"] }] },
+    { app: "iris-entity-panel", url: "http://localhost:8093/", transport: { type: "query" }, pages: [{ id: "entity-overview", scopes: ["attributes", "activity"], entityTypes: ["device", "room", "location"] }] },
+    { app: "iris-workflow", url: "http://localhost:8094/", transport: { type: "query" }, pages: [{ id: "workflow-activity", scopes: ["tasks", "timeline"], entityTypes: ["device", "room", "location"] }] },
+  ],
+};
 
 function entity(identity, name) {
   return {
@@ -21,6 +34,32 @@ function entity(identity, name) {
 
 function response(value) {
   return { ok: true, status: 200, json: async () => ({ entity: value }) };
+}
+
+function jsonResponse(value) {
+  return { ok: true, status: 200, json: async () => value };
+}
+
+function navigationContext(entity = { type: "device", instance: pump, scope: "clinical" }, page = currentPage, scope = currentScope) {
+  return {
+    contract: "harmonia.navigation",
+    version: 1,
+    target: { app: currentApp, entity, ui: { page, scope } },
+    source: {
+      app: "omilia",
+      entity: { type: "device", instance: pump, scope: "clinical" },
+      ui: { page: "collaboration-room", scope: "timeline" },
+    },
+  };
+}
+
+function navigationFetch(entityResult = entity(pump, "Infusion Pump IP-042")) {
+  return vi.fn(async (requestUrl) => {
+    const url = new URL(requestUrl);
+    if (url.pathname === "/presentation-endpoints.json") return jsonResponse(endpointRegistry);
+    if (url.pathname.startsWith("/api/v1/tasks/")) return jsonResponse({ tasks: [{ id: "pump-review", title: "Verify infusion safety", status: "In progress", owner: "Clinical engineering", due: "2026-12-11T09:00:00Z" }] });
+    return response(entityResult);
+  });
 }
 
 function mountApp() {
@@ -80,6 +119,62 @@ describe("Iris entity panel", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Triage Room 1");
     expect(wrapper.text()).not.toContain("Infusion Pump IP-042");
+    wrapper.unmount();
+  });
+
+  it("interprets a contextual deep link, preserves its source, and updates UI scope in the URL", async () => {
+    const context = navigationContext();
+    window.history.replaceState({}, "", `/?hnc=${serializeNavigationContext(context)}`);
+    const fetch = navigationFetch(entity(pump, "Infusion Pump IP-042"));
+    vi.stubGlobal("fetch", fetch);
+    const wrapper = mountApp();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain(currentPage === "workflow-activity" ? "Workflow activity" : "Entity overview");
+    expect(wrapper.text()).toContain("Infusion Pump IP-042");
+    expect(wrapper.text()).toContain("Source: omilia · collaboration-room / timeline");
+    expect(wrapper.get(".source-context a").attributes("href")).toContain("#/harmonia-navigate?hnc=");
+
+    const nextScope = workflowMode ? "timeline" : "attributes";
+    await wrapper.findAll(".panel-tabs button").find((button) => button.text() === (workflowMode ? "Timeline" : "Attributes")).trigger("click");
+    const updated = deserializeNavigationContext(new URLSearchParams(window.location.search).get("hnc"));
+    expect(updated.target.entity.instance).toBe(pump);
+    expect(updated.target.ui.scope).toBe(nextScope);
+    wrapper.unmount();
+  });
+
+  it("shows a workflow presentation from the independent Iris endpoint", async () => {
+    if (!workflowMode) return;
+    const context = navigationContext();
+    window.history.replaceState({}, "", `/?hnc=${serializeNavigationContext(context)}`);
+    const fetch = navigationFetch(entity(pump, "Infusion Pump IP-042"));
+    vi.stubGlobal("fetch", fetch);
+    const wrapper = mountApp();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Verify infusion safety");
+    expect(fetch.mock.calls.some(([url]) => new URL(url).pathname.startsWith("/api/v1/tasks/"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("rejects malformed or unsupported context without fetching an entity", async () => {
+    window.history.replaceState({}, "", "/?hnc=not-base64!");
+    const malformedFetch = vi.fn();
+    vi.stubGlobal("fetch", malformedFetch);
+    const malformed = mountApp();
+    await flushPromises();
+    expect(malformed.text()).toContain("Invalid navigation context");
+    expect(malformedFetch).not.toHaveBeenCalled();
+    malformed.unmount();
+
+    const unsupported = navigationContext(undefined, "unsupported-page", currentScope);
+    window.history.replaceState({}, "", `/?hnc=${serializeNavigationContext(unsupported)}`);
+    const unsupportedFetch = navigationFetch();
+    vi.stubGlobal("fetch", unsupportedFetch);
+    const wrapper = mountApp();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Unsupported page");
+    expect(unsupportedFetch.mock.calls.some(([url]) => new URL(url).pathname.startsWith("/api/v1/entities/"))).toBe(false);
     wrapper.unmount();
   });
 });

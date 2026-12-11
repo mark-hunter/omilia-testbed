@@ -23,6 +23,9 @@ button, select { font: inherit; }
 .identity-copy { min-width: 0; }
 code { overflow-wrap: anywhere; color: var(--iris-muted); font-size: .76rem; }
 .room-context { justify-content: flex-start; color: var(--iris-muted); font-size: .78rem; }
+.source-context { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border: 1px solid var(--iris-border); border-radius: 6px; background: var(--iris-surface); padding: 8px 10px; font-size: .78rem; }
+.navigation-actions { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--iris-border); padding-top: 10px; }
+.task-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .context-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; border-bottom: 1px solid var(--iris-border); padding-bottom: 12px; }
 .context-picker label, .activity-panel label { display: grid; gap: 4px; color: var(--iris-muted); font-size: .75rem; }
 .context-picker select, .activity-panel select { min-width: 130px; border: 1px solid var(--iris-border); border-radius: 5px; background: transparent; color: inherit; padding: 6px; }

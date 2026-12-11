@@ -2,8 +2,10 @@ const CONTAINER_TYPES = new Set(["iframe", "status-feed", "notice"]);
 const SECRET_PARAMETER = /token|auth|secret|password|credential|api[-_]?key|access[-_]?key/i;
 const ROOM_ALIAS = /^#[^:\s]+:\S+$/;
 const ENTITY_ID = /^urn:uuid:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const ENTITY_TYPES = new Set(["device", "room"]);
-const ENTITY_SCOPES = new Set(["operational", "clinical"]);
+const ENTITY_TYPES = new Set(["device", "room", "location"]);
+const ENTITY_SCOPES = new Set(["operational", "clinical", "organisational"]);
+const APP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+const TOKEN = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
 
 function normalizedOrigins(origins) {
     return new Set(
@@ -42,6 +44,7 @@ function normalizedContainer(input, origins) {
     const title = typeof input.title === "string" ? input.title.trim() : "";
     const type = input.type;
     if (input.enabled !== undefined && typeof input.enabled !== "boolean") return null;
+    if (input.allowNavigationRequests !== undefined && typeof input.allowNavigationRequests !== "boolean") return null;
     if (!/^[a-zA-Z0-9._-]{1,80}$/.test(id) || !title || title.length > 120 || !CONTAINER_TYPES.has(type)) {
         return null;
     }
@@ -85,6 +88,7 @@ function normalizedContainer(input, origins) {
             height,
         },
         ...(context ? { context } : {}),
+        allowNavigationRequests: input.allowNavigationRequests === true,
         refreshSeconds,
     };
 }
@@ -115,6 +119,54 @@ export function parseAgoraConfiguration(input, allowedContentOrigins = []) {
     return rooms;
 }
 
+export function parseAgoraNavigationConfiguration(input) {
+    const rooms = new Map();
+    if (!input || typeof input !== "object" || !Array.isArray(input.managedRooms)) return rooms;
+
+    for (const room of input.managedRooms) {
+        if (!room || typeof room.roomAlias !== "string" || !ROOM_ALIAS.test(room.roomAlias) || rooms.has(room.roomAlias)) continue;
+        const entities = new Map();
+        for (const entity of Array.isArray(room.entities) ? room.entities : []) {
+            if (
+                !entity || typeof entity !== "object" || Array.isArray(entity) ||
+                !/^[a-zA-Z0-9._-]{1,80}$/.test(entity.id) || !ENTITY_TYPES.has(entity.type) ||
+                typeof entity.instance !== "string" || !ENTITY_ID.test(entity.instance) || entities.has(entity.id)
+            ) {
+                continue;
+            }
+            entities.set(entity.id, { type: entity.type, instance: entity.instance });
+        }
+
+        const actionIds = new Set();
+        const navigationActions = (Array.isArray(room.navigationActions) ? room.navigationActions : [])
+            .filter((action) => {
+                if (
+                    !action || typeof action !== "object" || Array.isArray(action) ||
+                    !/^[a-zA-Z0-9._-]{1,80}$/.test(action.id) || actionIds.has(action.id) ||
+                    typeof action.label !== "string" || !action.label.trim() || action.label.length > 120 ||
+                    !entities.has(action.entityRef) || !ENTITY_SCOPES.has(action.entityScope) ||
+                    !APP_ID.test(action.app) || !TOKEN.test(action.page) || !TOKEN.test(action.uiScope)
+                ) {
+                    return false;
+                }
+                actionIds.add(action.id);
+                return true;
+            })
+            .map((action) => ({
+                id: action.id,
+                label: action.label.trim(),
+                target: {
+                    app: action.app,
+                    entity: { ...entities.get(action.entityRef), scope: action.entityScope },
+                    ui: { page: action.page, scope: action.uiScope },
+                },
+            }));
+
+        rooms.set(room.roomAlias, { entities, navigationActions });
+    }
+    return rooms;
+}
+
 export function buildContentUrl(container, roomContext) {
     const url = new URL(container.source);
     url.searchParams.set("room_id", roomContext.roomId);
@@ -127,6 +179,16 @@ export function buildContentUrl(container, roomContext) {
     }
     if (roomContext.theme === "light" || roomContext.theme === "dark") {
         url.searchParams.set("theme", roomContext.theme);
+    }
+    if (container.allowNavigationRequests && typeof roomContext.hostOrigin === "string") {
+        try {
+            const host = new URL(roomContext.hostOrigin);
+            if (["http:", "https:"].includes(host.protocol) && !host.username && !host.password && host.origin === roomContext.hostOrigin) {
+                url.searchParams.set("host_origin", host.origin);
+            }
+        } catch {
+            // A navigation-capable widget must still load if its host origin is unavailable.
+        }
     }
     return url.href;
 }

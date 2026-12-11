@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+    createNavigationRequest,
+    deserializeNavigationContext,
+    parseEndpointRegistry,
+} from "../harmonia-navigation-contract/navigation-contract.js";
 
+const eventListeners = new Map();
 globalThis.window = {
     React: {
         Component: class {
@@ -17,6 +23,12 @@ globalThis.window = {
     localStorage: {
         getItem: () => null,
         setItem: () => {},
+    },
+    location: { origin: "http://localhost:8080", assigned: null, assign(url) { this.assigned = url; } },
+    navigator: { userActivation: { isActive: true } },
+    addEventListener: (type, listener) => eventListeners.set(type, listener),
+    removeEventListener: (type, listener) => {
+        if (eventListeners.get(type) === listener) eventListeners.delete(type);
     },
 };
 
@@ -37,7 +49,9 @@ function makeApi(overrides = {}) {
                 default_server_config: { "m.homeserver": { base_url: "http://localhost:8008" } },
                 [configKey]: {
                     agoraConfigUrl: configUrl,
+                    presentationEndpointsUrl: "http://localhost:8091/presentation-endpoints.json",
                     allowedContentOrigins: ["http://localhost:8092"],
+                    allowedEndpointOrigins: ["http://localhost:8080", "http://localhost:8093"],
                     pollSeconds: 30,
                 },
             }),
@@ -213,5 +227,52 @@ test("container content iframe is sandboxed and its refresh timer is cleared on 
     } finally {
         globalThis.setInterval = originalSetInterval;
         globalThis.clearInterval = originalClearInterval;
+    }
+});
+
+test("embedded navigation accepts only a registered opaque-origin iframe and resolves through the host registry", async () => {
+    const { api } = makeApi();
+    const module = new OmiliaWidgetContainersModule(api);
+    const entity = { type: "device", instance: "urn:uuid:50000000-0000-4000-8000-000000000001", scope: "clinical" };
+    const sourceWindow = {};
+    const assigned = [];
+    const previousAssign = window.location.assign;
+    window.location.assign = (url) => assigned.push(url);
+    module.presentationEndpoints = parseEndpointRegistry({
+        version: 1,
+        endpoints: [
+            { app: "omilia", url: "http://localhost:8080/", transport: { type: "hash-route", route: "harmonia-navigate" }, pages: [{ id: "collaboration-room", scopes: ["timeline", "information"], entityTypes: ["device"] }] },
+            { app: "iris-entity-panel", url: "http://localhost:8093/", transport: { type: "query" }, pages: [{ id: "entity-overview", scopes: ["attributes", "activity"], entityTypes: ["device"] }] },
+        ],
+    }, ["http://localhost:8080", "http://localhost:8093"]);
+    module.navigationByRoomId.set(roomA, {
+        entities: new Map([["pump", { type: "device", instance: entity.instance }]]),
+    });
+    module.registerNavigationFrame({ id: "panel", allowNavigationRequests: true }, { roomId: roomA }, { contentWindow: sourceWindow });
+    const request = createNavigationRequest({
+        contract: "harmonia.navigation",
+        version: 1,
+        target: { app: "iris-entity-panel", entity, ui: { page: "entity-overview", scope: "activity" } },
+        source: { app: "iris-entity-panel", entity, ui: { page: "entity-overview", scope: "activity" } },
+    });
+
+    try {
+        module.onNavigationMessage({ source: sourceWindow, origin: "null", data: request });
+        assert.equal(assigned.length, 1);
+        const url = new URL(assigned[0]);
+        const context = deserializeNavigationContext(url.searchParams.get("hnc"));
+        assert.equal(context.target.entity.instance, entity.instance);
+        assert.equal(context.source.app, "omilia");
+        assert.equal(context.source.ui.page, "collaboration-room");
+
+        module.onNavigationMessage({ source: {}, origin: "null", data: request });
+        module.onNavigationMessage({ source: sourceWindow, origin: "http://localhost:8093", data: request });
+        window.navigator.userActivation.isActive = false;
+        module.onNavigationMessage({ source: sourceWindow, origin: "null", data: request });
+        assert.equal(assigned.length, 1);
+    } finally {
+        module.stop();
+        window.location.assign = previousAssign;
+        window.navigator.userActivation.isActive = true;
     }
 });

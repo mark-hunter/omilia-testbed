@@ -1,8 +1,9 @@
 const PUMP_ID = "urn:uuid:50000000-0000-4000-8000-000000000001";
 const TRIAGE_ID = "urn:uuid:40000000-0000-4000-8000-000000000001";
+const WARD_ID = "urn:uuid:60000000-0000-4000-8000-000000000001";
 
-const entities = new Map([
-  [PUMP_ID, {
+const records = [
+  {
     identity: PUMP_ID,
     type: "device",
     scope: "operational",
@@ -22,8 +23,44 @@ const entities = new Map([
         { id: "pump-3", timestamp: "2026-12-11T07:55:00Z", text: "Self-test completed", severity: "info" },
       ],
     },
-  }],
-  [TRIAGE_ID, {
+  },
+  {
+    identity: PUMP_ID,
+    type: "device",
+    scope: "clinical",
+    entity: {
+      type: "device",
+      name: "Infusion Pump IP-042",
+      status: { label: "Review", severity: "warning" },
+      attributes: [
+        { label: "Clinical location", value: "Ward 4B · Bay 3" },
+        { label: "Associated activity", value: "Infusion safety review" },
+      ],
+      observations: [
+        { id: "pump-clinical-1", timestamp: "2026-12-11T08:20:00Z", text: "Clinical team notified of interrupted infusion", severity: "warning" },
+        { id: "pump-clinical-2", timestamp: "2026-12-11T08:16:00Z", text: "Patient safety check requested", severity: "info" },
+      ],
+    },
+  },
+  {
+    identity: PUMP_ID,
+    type: "device",
+    scope: "organisational",
+    entity: {
+      type: "device",
+      name: "Infusion Pump IP-042",
+      status: { label: "Service review", severity: "info" },
+      attributes: [
+        { label: "Organisation", value: "Northstar Hospital" },
+        { label: "Service owner", value: "Clinical engineering" },
+        { label: "Maintenance window", value: "Today · 12:00–14:00" },
+      ],
+      observations: [
+        { id: "pump-org-1", timestamp: "2026-12-11T08:25:00Z", text: "Maintenance review opened", severity: "info" },
+      ],
+    },
+  },
+  {
     identity: TRIAGE_ID,
     type: "room",
     scope: "clinical",
@@ -42,9 +79,59 @@ const entities = new Map([
         { id: "triage-2", timestamp: "2026-12-11T08:05:00Z", text: "Assessment station ready", severity: "info" },
       ],
     },
-  }],
+  },
+  {
+    identity: WARD_ID,
+    type: "location",
+    scope: "clinical",
+    entity: {
+      type: "location",
+      name: "Ward 4B",
+      status: { label: "Open", severity: "success" },
+      attributes: [
+        { label: "Organisation", value: "Northstar Hospital" },
+        { label: "Location type", value: "Inpatient ward" },
+        { label: "Collaboration Room", value: "No Agora-managed Room is configured" },
+      ],
+      observations: [
+        { id: "ward-1", timestamp: "2026-12-11T08:30:00Z", text: "Ward operations review available", severity: "info" },
+      ],
+    },
+  },
+];
+
+const entities = new Map(records.map((record) => [`${record.identity}:${record.scope}`, record]));
+const identities = new Map(records.map((record) => [record.identity, record.type]));
+
+const tasks = new Map([
+  [`${PUMP_ID}:operational`, [
+    { id: "pump-review", title: "Verify infusion safety", status: "In progress", owner: "Clinical engineering", due: "2026-12-11T09:00:00Z" },
+    { id: "pump-follow-up", title: "Confirm replacement tubing", status: "Pending", owner: "Ward 4B team", due: "2026-12-11T10:00:00Z" },
+  ]],
+  [`${PUMP_ID}:clinical`, [
+    { id: "pump-clinical-review", title: "Document patient safety review", status: "In progress", owner: "Clinical team", due: "2026-12-11T09:15:00Z" },
+  ]],
+  [`${TRIAGE_ID}:clinical`, [
+    { id: "triage-queue-review", title: "Review triage queue", status: "Pending", owner: "Emergency assessment", due: "2026-12-11T08:45:00Z" },
+  ]],
+  [`${WARD_ID}:clinical`, [
+    { id: "ward-rounds", title: "Prepare Ward 4B review", status: "In progress", owner: "Ward team", due: "2026-12-11T11:00:00Z" },
+  ]],
 ]);
 
-export function findEntity(identity) {
-  return entities.get(identity) || null;
+export function findEntity(identity, scope) {
+  if (scope) return entities.get(`${identity}:${scope}`) || null;
+  return records.find((record) => record.identity === identity) || null;
+}
+
+export function hasEntityIdentity(identity) {
+  return identities.has(identity);
+}
+
+export function getEntityType(identity) {
+  return identities.get(identity) || null;
+}
+
+export function findTasks(identity, scope) {
+  return tasks.get(`${identity}:${scope}`) || null;
 }

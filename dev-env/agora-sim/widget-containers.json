@@ -2,6 +2,15 @@
     "managedRooms": [
         {
             "roomAlias": "#room-infusion-pump:omilia.local",
+            "entities": [
+                { "id": "pump", "type": "device", "instance": "urn:uuid:50000000-0000-4000-8000-000000000001" }
+            ],
+            "navigationActions": [
+                { "id": "pump-operational", "label": "Inspect operational view", "entityRef": "pump", "entityScope": "operational", "app": "iris-entity-panel", "page": "entity-overview", "uiScope": "attributes" },
+                { "id": "pump-clinical", "label": "Inspect clinical view", "entityRef": "pump", "entityScope": "clinical", "app": "iris-entity-panel", "page": "entity-overview", "uiScope": "activity" },
+                { "id": "pump-organisational", "label": "Inspect organisational view", "entityRef": "pump", "entityScope": "organisational", "app": "iris-entity-panel", "page": "entity-overview", "uiScope": "attributes" },
+                { "id": "pump-workflow", "label": "Open workflow activity", "entityRef": "pump", "entityScope": "operational", "app": "iris-workflow", "page": "workflow-activity", "uiScope": "tasks" }
+            ],
             "containers": [
                 {
                     "id": "device-status",
@@ -47,6 +56,7 @@
                             "scope": "operational"
                         }
                     },
+                    "allowNavigationRequests": true,
                     "presentation": { "collapsed": false, "height": 320 },
                     "refreshSeconds": 0
                 },
@@ -64,6 +74,13 @@
         },
         {
             "roomAlias": "#room-triage:omilia.local",
+            "entities": [
+                { "id": "triage", "type": "room", "instance": "urn:uuid:40000000-0000-4000-8000-000000000001" }
+            ],
+            "navigationActions": [
+                { "id": "triage-clinical", "label": "Inspect clinical view", "entityRef": "triage", "entityScope": "clinical", "app": "iris-entity-panel", "page": "entity-overview", "uiScope": "attributes" },
+                { "id": "triage-workflow", "label": "Open workflow activity", "entityRef": "triage", "entityScope": "clinical", "app": "iris-workflow", "page": "workflow-activity", "uiScope": "tasks" }
+            ],
             "containers": [
                 {
                     "id": "triage-status",
@@ -99,6 +116,7 @@
                             "scope": "clinical"
                         }
                     },
+                    "allowNavigationRequests": true,
                     "presentation": { "collapsed": false, "height": 320 },
                     "refreshSeconds": 0
                 }

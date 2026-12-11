@@ -45,3 +45,5 @@ build/
 
 # Generated frontend build output
 **/dist/
+
+.idea/vcs.xml

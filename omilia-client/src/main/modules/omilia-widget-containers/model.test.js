@@ -5,6 +5,7 @@ import {
     buildContentUrl,
     collapsedStateKey,
     parseAgoraConfiguration,
+    parseAgoraNavigationConfiguration,
     readCollapsedState,
     writeCollapsedState,
 } from "./model.js";
@@ -129,6 +130,52 @@ test("entity context is validated and isolated in each Room iframe URL", () => {
     assert.equal(triage.searchParams.get("room_id"), "!triage:omilia.local");
     assert.equal(triage.searchParams.get("theme"), "light");
     assert.notEqual(pump.searchParams.get("entity_instance"), triage.searchParams.get("entity_instance"));
+});
+
+test("Room navigation actions preserve the canonical entity while selecting distinct functional perspectives", () => {
+    const pump = "urn:uuid:50000000-0000-4000-8000-000000000001";
+    const navigation = parseAgoraNavigationConfiguration({
+        managedRooms: [{
+            roomAlias,
+            entities: [{ id: "pump", type: "device", instance: pump }],
+            navigationActions: [
+                { id: "operational", label: "Operational", entityRef: "pump", entityScope: "operational", app: "iris-entity-panel", page: "entity-overview", uiScope: "attributes" },
+                { id: "clinical", label: "Clinical", entityRef: "pump", entityScope: "clinical", app: "iris-entity-panel", page: "entity-overview", uiScope: "activity" },
+                { id: "invalid-ref", label: "Invalid", entityRef: "missing", entityScope: "clinical", app: "iris-entity-panel", page: "entity-overview", uiScope: "activity" },
+            ],
+        }],
+    });
+
+    const actions = navigation.get(roomAlias).navigationActions;
+    assert.equal(actions.length, 2);
+    assert.equal(actions[0].target.entity.instance, pump);
+    assert.equal(actions[0].target.entity.scope, "operational");
+    assert.equal(actions[1].target.entity.instance, pump);
+    assert.equal(actions[1].target.entity.scope, "clinical");
+    assert.equal(actions[1].target.ui.scope, "activity");
+});
+
+test("navigation request permission and host origin are explicit and validated", () => {
+    const config = parseAgoraConfiguration({
+        managedRooms: [{ roomAlias, containers: [container("panel", {
+            type: "iframe",
+            source: "http://localhost:8093/",
+            allowNavigationRequests: true,
+        })] }],
+    }, allowedOrigins);
+    const [panel] = config.get(roomAlias);
+    const iframeUrl = new URL(buildContentUrl(panel, {
+        roomId: "!room:omilia.local",
+        roomAlias,
+        hostOrigin: "http://localhost:8080",
+    }));
+
+    assert.equal(iframeUrl.searchParams.get("host_origin"), "http://localhost:8080");
+    const unsafe = new URL(buildContentUrl(panel, {
+        roomId: "!room:omilia.local",
+        hostOrigin: "https://user:pass@example.org",
+    }));
+    assert.equal(unsafe.searchParams.has("host_origin"), false);
 });
 
 test("invalid entity context fails closed while context-free E4 containers remain compatible", () => {
