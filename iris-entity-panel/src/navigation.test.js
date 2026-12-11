@@ -3,11 +3,13 @@ import { deserializeNavigationContext, parseEndpointRegistry } from "../../harmo
 import {
   createPresentationContext,
   hostOriginForEmbedding,
+  loadPresentationEndpoints,
   navigateWithContext,
   originForLocation,
   parseNavigationContext,
   returnUrl,
   serializeScopeChange,
+  sourcePresentationFor,
   validatePageContext,
 } from "./navigation.js";
 
@@ -47,6 +49,24 @@ describe("Iris navigation contract integration", () => {
     const changed = deserializeNavigationContext(serializeScopeChange(context, "attributes"));
     expect(changed.target.entity).toEqual(entity);
     expect(changed.target.ui.scope).toBe("attributes");
+  });
+
+  it("normalizes source page context to a page and scope registered for the current Iris endpoint", () => {
+    expect(sourcePresentationFor(endpoints, "iris-entity-panel", "entity-overview", "activity")).toEqual({
+      page: "entity-overview",
+      scope: "activity",
+    });
+    expect(sourcePresentationFor(endpoints, "iris-workflow", "entity-overview", "attributes")).toEqual({
+      page: "workflow-activity",
+      scope: "tasks",
+    });
+    expect(() => sourcePresentationFor(endpoints, "unknown-app", "entity-overview", "attributes")).toThrow(/not registered/);
+  });
+
+  it("identifies registry fetch failures without losing their diagnostic cause", async () => {
+    const fetchFailure = new TypeError("Failed to fetch");
+    await expect(loadPresentationEndpoints(vi.fn().mockRejectedValue(fetchFailure)))
+      .rejects.toMatchObject({ message: "Presentation registry is unavailable (Failed to fetch)", cause: fetchFailure });
   });
 
   it("posts embedded requests only to the allowlisted Omilia host origin", () => {

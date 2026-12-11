@@ -16,6 +16,7 @@ import {
   parseNavigationContext,
   returnUrl,
   serializeScopeChange,
+  sourcePresentationFor,
   validatePageContext,
 } from "./navigation.js";
 import { applyThemeHint } from "./theme.js";
@@ -242,13 +243,19 @@ async function navigateTo(app, page, scope, targetEntity = contextState.value.co
     const endpoints = navigationEndpoints.value.size ? navigationEndpoints.value : await loadPresentationEndpoints();
     navigationEndpoints.value = endpoints;
     const sourceApp = pageContext.value?.target.app || appForOrigin(endpoints, originForLocation(window.location));
-    if (!sourceApp) throw new Error("This presentation is not registered for contextual navigation.");
+    if (!sourceApp) throw new Error("This Iris application origin is not registered for contextual navigation.");
     const sourceEntity = contextState.value.context.entity;
     const priorSource = pageContext.value?.source;
+    const sourceUi = sourcePresentationFor(
+      endpoints,
+      sourceApp,
+      pageContext.value?.target.ui.page || currentPage.value,
+      pageContext.value?.target.ui.scope || activeTab.value,
+    );
     const source = {
       app: sourceApp,
       entity: sourceEntity,
-      ui: pageContext.value?.target.ui || { page: "entity-overview", scope: activeTab.value },
+      ui: sourceUi,
       ...(priorSource && priorSource.app !== sourceApp ? {
         returnTo: {
           app: priorSource.app,

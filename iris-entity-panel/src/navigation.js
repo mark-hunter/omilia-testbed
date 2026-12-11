@@ -30,13 +30,18 @@ export function parseNavigationContext(search) {
 }
 
 export async function loadPresentationEndpoints(fetchImplementation = globalThis.fetch) {
-  const response = await fetchImplementation(PRESENTATION_REGISTRY_URL, {
-    cache: "no-store",
-    credentials: "omit",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(`Presentation registry returned ${response.status}`);
-  return parseEndpointRegistry(await response.json(), ALLOWED_PRESENTATION_ORIGINS);
+  try {
+    const response = await fetchImplementation(PRESENTATION_REGISTRY_URL, {
+      cache: "no-store",
+      credentials: "omit",
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`Presentation registry returned ${response.status}`);
+    return parseEndpointRegistry(await response.json(), ALLOWED_PRESENTATION_ORIGINS);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Unknown registry error";
+    throw new Error(`Presentation registry is unavailable (${reason})`, { cause: error });
+  }
 }
 
 export function appForOrigin(endpoints, origin) {
@@ -44,6 +49,17 @@ export function appForOrigin(endpoints, origin) {
     if (new URL(endpoint.url).origin === origin) return app;
   }
   return null;
+}
+
+export function sourcePresentationFor(endpoints, app, page, scope) {
+  const endpoint = endpoints.get(app);
+  if (!endpoint) throw new TypeError("This presentation is not registered for contextual navigation");
+  const presentation = endpoint.pages.get(page);
+  if (presentation?.scopes.has(scope)) return { page, scope };
+  const [fallbackPage, fallback] = endpoint.pages.entries().next().value || [];
+  const fallbackScope = fallback?.scopes.values().next().value;
+  if (!fallbackPage || !fallbackScope) throw new TypeError("This presentation has no registered source page");
+  return { page: fallbackPage, scope: fallbackScope };
 }
 
 export function originForLocation(location) {

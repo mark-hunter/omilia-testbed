@@ -67,6 +67,7 @@ function mountApp() {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
   window.history.replaceState({}, "", "/");
@@ -154,6 +155,61 @@ describe("Iris entity panel", () => {
 
     expect(wrapper.text()).toContain("Verify infusion safety");
     expect(fetch.mock.calls.some(([url]) => new URL(url).pathname.startsWith("/api/v1/tasks/"))).toBe(true);
+    wrapper.unmount();
+  });
+
+  it.each(["standalone", "launched from Omilia"]) ("opens the associated Omilia Room when entered %s", async (entryPath) => {
+    const url = entryPath === "standalone"
+      ? `/?${pumpContext.slice(1)}`
+      : `/?hnc=${serializeNavigationContext(navigationContext())}`;
+    window.history.replaceState({}, "", url);
+    vi.stubGlobal("fetch", navigationFetch(entity(pump, "Infusion Pump IP-042")));
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const wrapper = mountApp();
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Infusion Pump IP-042");
+    await wrapper.get('button[aria-label="Open Omilia collaboration context"]').trigger("click");
+    await flushPromises();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    const destination = new URL(assign.mock.calls[0][0]);
+    const encoded = destination.searchParams.get("hnc") || new URLSearchParams(destination.hash.split("?")[1]).get("hnc");
+    const requested = deserializeNavigationContext(encoded);
+    expect(requested.target).toEqual({
+      app: "omilia",
+      entity: { type: "device", instance: pump, scope: entryPath === "standalone" ? "operational" : "clinical" },
+      ui: { page: "collaboration-room", scope: "timeline" },
+    });
+    expect(requested.source.app).toBe(currentApp);
+    expect(requested.source.ui.page).toBe(workflowMode ? "workflow-activity" : "entity-overview");
+    expect(requested.source.ui.scope).toBe(entryPath === "standalone" ? (workflowMode ? "tasks" : "attributes") : currentScope);
+    if (entryPath === "standalone") {
+      expect(requested.source.returnTo).toBeUndefined();
+    } else {
+      expect(requested.source.returnTo).toMatchObject({
+        app: "omilia",
+        entity: { type: "device", instance: pump, scope: "clinical" },
+        ui: { page: "collaboration-room", scope: "timeline" },
+      });
+    }
+    wrapper.unmount();
+  });
+
+  it("reports a blocked presentation registry request without hiding loaded entity data", async () => {
+    window.history.replaceState({}, "", `/?${pumpContext.slice(1)}`);
+    vi.stubGlobal("fetch", vi.fn(async (requestUrl) => {
+      if (new URL(requestUrl).pathname === "/presentation-endpoints.json") throw new TypeError("Failed to fetch");
+      return response(entity(pump, "Infusion Pump IP-042"));
+    }));
+    const wrapper = mountApp();
+    await flushPromises();
+
+    await wrapper.get('button[aria-label="Open Omilia collaboration context"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.text()).toContain("Presentation registry is unavailable");
+    expect(wrapper.text()).toContain("Infusion Pump IP-042");
     wrapper.unmount();
   });
 
