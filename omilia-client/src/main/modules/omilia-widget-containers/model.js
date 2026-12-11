@@ -6,6 +6,7 @@ const ENTITY_TYPES = new Set(["device", "room", "location"]);
 const ENTITY_SCOPES = new Set(["operational", "clinical", "organisational"]);
 const APP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const TOKEN = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+const PRESENTATION_VIEW = /^[A-Z][A-Za-z0-9]{0,63}$/;
 
 function normalizedOrigins(origins) {
     return new Set(
@@ -71,6 +72,9 @@ function normalizedContainer(input, origins) {
     }
 
     const presentation = input.presentation && typeof input.presentation === "object" ? input.presentation : {};
+    if (presentation.view !== undefined && (type !== "iframe" || typeof presentation.view !== "string" || !PRESENTATION_VIEW.test(presentation.view))) {
+        return null;
+    }
     const height = Number.isFinite(presentation.height) ? Math.min(600, Math.max(100, presentation.height)) : 220;
     const refreshSeconds = Number.isFinite(input.refreshSeconds)
         ? Math.min(3600, Math.max(0, input.refreshSeconds))
@@ -86,6 +90,7 @@ function normalizedContainer(input, origins) {
         presentation: {
             collapsed: presentation.collapsed === true,
             height,
+            ...(presentation.view ? { view: presentation.view } : {}),
         },
         ...(context ? { context } : {}),
         allowNavigationRequests: input.allowNavigationRequests === true,
@@ -169,6 +174,7 @@ export function parseAgoraNavigationConfiguration(input) {
 
 export function buildContentUrl(container, roomContext) {
     const url = new URL(container.source);
+    url.searchParams.delete("presentation_view");
     url.searchParams.set("room_id", roomContext.roomId);
     if (roomContext.roomAlias) url.searchParams.set("room_alias", roomContext.roomAlias);
     if (container.context?.entity) {
@@ -179,6 +185,9 @@ export function buildContentUrl(container, roomContext) {
     }
     if (roomContext.theme === "light" || roomContext.theme === "dark") {
         url.searchParams.set("theme", roomContext.theme);
+    }
+    if (container.presentation?.view) {
+        url.searchParams.set("presentation_view", container.presentation.view);
     }
     if (container.allowNavigationRequests && typeof roomContext.hostOrigin === "string") {
         try {

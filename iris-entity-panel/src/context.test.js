@@ -38,6 +38,16 @@ describe("entity context initialisation", () => {
     expect(parseEntityContext("", false).status).toBe("missing");
   });
 
+  it("accepts a valid standalone entity context without a Matrix Room", () => {
+    const parsed = parseEntityContext(query({ room_id: "", room_alias: "" }), false);
+    expect(parsed.status).toBe("valid");
+    expect(parsed.context.room).toEqual({ identity: "", alias: null });
+  });
+
+  it("continues to require a Room for embedded entity context", () => {
+    expect(parseEntityContext(query({ room_id: "", room_alias: "" }), true).status).toBe("invalid");
+  });
+
   it("rejects malformed or unsupported context instead of partially accepting it", () => {
     expect(parseEntityContext(query({ entity_instance: "untrusted" }), false).status).toBe("invalid");
     expect(parseEntityContext(query({ context_version: "2" }), false).status).toBe("invalid");

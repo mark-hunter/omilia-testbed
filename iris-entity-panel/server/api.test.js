@@ -16,6 +16,7 @@ describe("simulated entity API", () => {
     const response = await handleEntityRequest("GET", request(pump, { type: "device", scope: "operational" }), "null");
     expect(response.status).toBe(200);
     expect(response.body.entity.name).toBe("Infusion Pump IP-042");
+    expect(response.body.entity.activities).toHaveLength(3);
     expect(response.headers["Access-Control-Allow-Origin"]).toBe("null");
     expect(response.headers["Cache-Control"]).toBe("no-store");
   });
@@ -44,6 +45,7 @@ describe("simulated entity API", () => {
     expect(response.status).toBe(200);
     expect(response.body.entity.name).toBe("Ward 4B");
     expect(response.body.entity.attributes.some(({ value }) => value.includes("No Agora-managed Room"))).toBe(true);
+    expect(response.body.entity.activities).toBeUndefined();
   });
 
   it("returns not found for an unknown canonical identity", async () => {

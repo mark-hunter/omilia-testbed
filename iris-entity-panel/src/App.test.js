@@ -8,6 +8,8 @@ const pump = "urn:uuid:50000000-0000-4000-8000-000000000001";
 const triage = "urn:uuid:40000000-0000-4000-8000-000000000001";
 const pumpContext = "?context_version=1&entity_type=device&entity_instance=" + encodeURIComponent(pump) +
   "&entity_scope=operational&room_id=!pump:omilia.local&room_alias=%23room-infusion-pump:omilia.local";
+const pumpStandaloneContext = "?context_version=1&entity_type=device&entity_instance=" + encodeURIComponent(pump) +
+  "&entity_scope=operational";
 const workflowMode = Number(window.location.port || 8093) === 8094;
 const currentApp = workflowMode ? "iris-workflow" : "iris-entity-panel";
 const currentPage = workflowMode ? "workflow-activity" : "entity-overview";
@@ -160,7 +162,7 @@ describe("Iris entity panel", () => {
 
   it.each(["standalone", "launched from Omilia"]) ("opens the associated Omilia Room when entered %s", async (entryPath) => {
     const url = entryPath === "standalone"
-      ? `/?${pumpContext.slice(1)}`
+      ? `/${pumpStandaloneContext}`
       : `/?hnc=${serializeNavigationContext(navigationContext())}`;
     window.history.replaceState({}, "", url);
     vi.stubGlobal("fetch", navigationFetch(entity(pump, "Infusion Pump IP-042")));
@@ -169,6 +171,7 @@ describe("Iris entity panel", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("Infusion Pump IP-042");
+    if (entryPath === "standalone") expect(wrapper.text()).toContain("no Matrix Room required");
     await wrapper.get('button[aria-label="Open Omilia collaboration context"]').trigger("click");
     await flushPromises();
 

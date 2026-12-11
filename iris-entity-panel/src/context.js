@@ -31,7 +31,7 @@ export function parseEntityContext(search, embedded = false) {
 
   const roomId = params.get("room_id") || "";
   const roomAlias = params.get("room_alias") || "";
-  if ((embedded && !roomId) || !ROOM_ID.test(roomId) || (roomAlias && !ROOM_ALIAS.test(roomAlias))) {
+  if ((embedded && !roomId) || (roomId && !ROOM_ID.test(roomId)) || (roomAlias && (!roomId || !ROOM_ALIAS.test(roomAlias)))) {
     return { status: "invalid", context: null, reason: "A valid Room identity is required for this context." };
   }
 

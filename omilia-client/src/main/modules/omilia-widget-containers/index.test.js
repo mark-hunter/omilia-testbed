@@ -157,6 +157,7 @@ test("configuration resolves managed room aliases and switches containers withou
         const hostBElement = calls.callback ? calls.callback(roomB) : new RoomContainersHost({ module, roomId: roomB });
         const hostA = new hostAElement.type(hostAElement.props);
         const hostB = new hostBElement.type(hostBElement.props);
+        assert.equal(hostA.render().props.style.maxHeight, "min(600px, 60vh)");
         assert.deepEqual(
             hostA.render().children.slice(1).map((child) => child.props.container.id),
             ["a-feed", "a-note"],

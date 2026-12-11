@@ -132,6 +132,46 @@ test("entity context is validated and isolated in each Room iframe URL", () => {
     assert.notEqual(pump.searchParams.get("entity_instance"), triage.searchParams.get("entity_instance"));
 });
 
+test("validates and forwards named iframe presentation views", () => {
+    const config = parseAgoraConfiguration({
+        managedRooms: [{ roomAlias, containers: [container("panel", {
+            type: "iframe",
+            source: "http://localhost:8093/",
+            presentation: { height: 440, view: "OperationalComponentRoomView" },
+        })] }],
+    }, allowedOrigins);
+    const [panel] = config.get(roomAlias);
+    const url = new URL(buildContentUrl(panel, { roomId: "!room:omilia.local", roomAlias }));
+
+    assert.equal(url.searchParams.get("presentation_view"), "OperationalComponentRoomView");
+    assert.equal(panel.presentation.height, 440);
+});
+
+test("does not trust a presentation identifier already present in the iframe source URL", () => {
+    const config = parseAgoraConfiguration({
+        managedRooms: [{ roomAlias, containers: [container("panel", {
+            type: "iframe",
+            source: "http://localhost:8093/?presentation_view=ClinicalActivityRoomView",
+        })] }],
+    }, allowedOrigins);
+    const [panel] = config.get(roomAlias);
+    const url = new URL(buildContentUrl(panel, { roomId: "!room:omilia.local", roomAlias }));
+
+    assert.equal(url.searchParams.has("presentation_view"), false);
+});
+
+test("rejects malformed or non-iframe named presentation views", () => {
+    const parsed = parseAgoraConfiguration({
+        managedRooms: [{ roomAlias, containers: [
+            container("bad-name", { type: "iframe", source: "http://localhost:8093/", presentation: { view: "../RemoteComponent" } }),
+            container("not-iframe", { presentation: { view: "OperationalComponentRoomView" } }),
+            container("safe", { type: "iframe", source: "http://localhost:8093/" }),
+        ] }],
+    }, allowedOrigins);
+
+    assert.deepEqual(parsed.get(roomAlias).map(({ id }) => id), ["safe"]);
+});
+
 test("Room navigation actions preserve the canonical entity while selecting distinct functional perspectives", () => {
     const pump = "urn:uuid:50000000-0000-4000-8000-000000000001";
     const navigation = parseAgoraNavigationConfiguration({

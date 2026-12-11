@@ -57,7 +57,7 @@
                         }
                     },
                     "allowNavigationRequests": true,
-                    "presentation": { "collapsed": false, "height": 320 },
+                    "presentation": { "collapsed": false, "height": 520, "view": "OperationalComponentRoomView" },
                     "refreshSeconds": 0
                 },
                 {
@@ -117,7 +117,7 @@
                         }
                     },
                     "allowNavigationRequests": true,
-                    "presentation": { "collapsed": false, "height": 320 },
+                    "presentation": { "collapsed": false, "height": 520, "view": "ClinicalActivityRoomView" },
                     "refreshSeconds": 0
                 }
             ]

@@ -22,6 +22,11 @@ const records = [
         { id: "pump-2", timestamp: "2026-12-11T08:10:00Z", text: "Infusion paused by device safety check", severity: "warning" },
         { id: "pump-3", timestamp: "2026-12-11T07:55:00Z", text: "Self-test completed", severity: "info" },
       ],
+      activities: [
+        { id: "infusion-safety-review", title: "Infusion safety review", when: "08:20", summary: "Confirm the interrupted infusion and assess the occlusion alert.", status: "In progress" },
+        { id: "tubing-replacement", title: "Tubing replacement", when: "08:35", summary: "Verify replacement tubing before resuming the infusion.", status: "Pending" },
+        { id: "device-self-test", title: "Device self-test", when: "07:55", summary: "Review the completed device self-test result.", status: "Complete" },
+      ],
     },
   },
   {
@@ -39,6 +44,10 @@ const records = [
       observations: [
         { id: "pump-clinical-1", timestamp: "2026-12-11T08:20:00Z", text: "Clinical team notified of interrupted infusion", severity: "warning" },
         { id: "pump-clinical-2", timestamp: "2026-12-11T08:16:00Z", text: "Patient safety check requested", severity: "info" },
+      ],
+      activities: [
+        { id: "patient-safety-check", title: "Patient safety check", when: "08:25", summary: "Confirm the patient assessment following the interrupted infusion.", status: "In progress" },
+        { id: "clinical-handover", title: "Clinical handover", when: "08:40", summary: "Share the device alert and review outcome with the ward team.", status: "Pending" },
       ],
     },
   },
@@ -77,6 +86,10 @@ const records = [
       observations: [
         { id: "triage-1", timestamp: "2026-12-11T08:18:00Z", text: "Room marked for priority review", severity: "warning" },
         { id: "triage-2", timestamp: "2026-12-11T08:05:00Z", text: "Assessment station ready", severity: "info" },
+      ],
+      activities: [
+        { id: "triage-priority-review", title: "Priority review", when: "08:18", summary: "Review the flagged triage queue and confirm its priority order.", status: "In progress" },
+        { id: "assessment-station", title: "Assessment station", when: "08:05", summary: "Confirm the station is ready for the next arrival.", status: "Ready" },
       ],
     },
   },

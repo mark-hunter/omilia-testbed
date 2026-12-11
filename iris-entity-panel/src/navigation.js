@@ -82,6 +82,15 @@ export function createPresentationContext(target, source, options = {}) {
   });
 }
 
+export function buildSourceContext(context) {
+  return {
+    version: "1",
+    entity: context.entity,
+    room: context.room || { identity: "", alias: null },
+    theme: context.theme || "light",
+  };
+}
+
 export function validatePageContext(input, endpoints, currentLocation) {
   const context = validateNavigationContext(input);
   const currentOrigin = typeof currentLocation === "string" ? currentLocation : originForLocation(currentLocation);

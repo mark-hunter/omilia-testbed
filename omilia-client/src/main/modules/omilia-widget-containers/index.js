@@ -245,7 +245,7 @@ export class RoomContainersHost extends React.Component {
                     flexDirection: "column",
                     flexShrink: 0,
                     gap: "8px",
-                    maxHeight: "35vh",
+                    maxHeight: "min(600px, 60vh)",
                     overflowY: "auto",
                     padding: "8px 12px",
                 },
