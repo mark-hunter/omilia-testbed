@@ -63,6 +63,24 @@ public final class MessageActionService {
         return List.copyOf(eventIds);
     }
 
+    public synchronized List<String> createIconDemoMessages(String roomId, EntityKey entity, String entityLabel) throws Exception {
+        String acknowledgeId = UUID.randomUUID().toString();
+        String deniedId = UUID.randomUUID().toString();
+        List<String> eventIds = new ArrayList<>();
+        String iconEvent = matrix.sendEvent(roomId, "e64-icons-" + UUID.randomUUID(),
+                RichMessageCatalogue.iconMessage(entityLabel, entity, acknowledgeId, deniedId));
+        Instant expires = clock.instant().plus(1, ChronoUnit.HOURS);
+        actions.put(acknowledgeId, new ActionRecord(acknowledgeId, "acknowledge", roomId, iconEvent, entity, expires, false));
+        actions.put(deniedId, new ActionRecord(deniedId, "silence-alarm", roomId, iconEvent, entity, expires, false));
+        persist();
+        eventIds.add(iconEvent);
+
+        String edgeEvent = matrix.sendEvent(roomId, "e64-icon-edge-" + UUID.randomUUID(),
+                RichMessageCatalogue.iconEdgeCaseMessage(entity));
+        eventIds.add(edgeEvent);
+        return List.copyOf(eventIds);
+    }
+
     public synchronized ActionResult execute(JsonNode input, String token) {
         ActionRequest request = ActionRequest.parse(input);
         String userId = openIdVerifier.verify(token);

@@ -138,7 +138,78 @@ test("requests the OpenID token and invokes EXECUTE only after selecting the but
             roomId: event.room_id,
             eventId: event.event_id,
         });
-        assert.equal(findElements(component.render(), "span").some((node) => node.props.role === "status"), true);
+        const status = findElements(component.render(), "span").find((node) => node.props.role === "status");
+        assert.ok(status);
+        assert.equal(status.children[0].type, "svg");
+        assert.match(status.children[1], /Acknowledged/);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test("renders allowlisted inline icons while retaining visible action labels", async () => {
+    const v2Event = { ...event, content: { ...event.content, "net.fhirfactory.harmonia.message_actions": structuredClone(event.content["net.fhirfactory.harmonia.message_actions"]) } };
+    v2Event.content["net.fhirfactory.harmonia.message_actions"].version = 2;
+    v2Event.content["net.fhirfactory.harmonia.message_actions"].actions[0].icon = "pop-out";
+    v2Event.content["net.fhirfactory.harmonia.message_actions"].actions[1].icon = "check";
+    const { module, calls } = makeModule();
+    await module.load();
+    const element = calls.renderer.renderer({ mxEvent: v2Event }, () => null);
+    const component = new element.type(element.props);
+    const output = component.render();
+    const buttons = findElements(output, "button");
+    assert.equal(buttons[0].children[0].type, "svg");
+    assert.equal(buttons[0].children[0].props["aria-hidden"], true);
+    assert.equal(buttons[0].children[1], "Open Iris context");
+    assert.equal(buttons[1].children[0].type, "svg");
+});
+
+test("does not render SVG for an unsupported v2 icon identifier", async () => {
+    const invalidIconEvent = { ...event, content: { ...event.content, "net.fhirfactory.harmonia.message_actions": structuredClone(event.content["net.fhirfactory.harmonia.message_actions"]) } };
+    invalidIconEvent.content["net.fhirfactory.harmonia.message_actions"].version = 2;
+    invalidIconEvent.content["net.fhirfactory.harmonia.message_actions"].actions[0].icon = "https://untrusted.example/icon.svg";
+    const { module, calls } = makeModule();
+    await module.load();
+    const element = calls.renderer.renderer({ mxEvent: invalidIconEvent }, () => null);
+    const component = new element.type(element.props);
+    const button = findElements(component.render(), "button")[0];
+    assert.deepEqual(findElements(button, "svg"), []);
+    assert.ok(button.children.includes("Open Iris context"));
+});
+
+test("renders a validated icon-only external link with accessible new-tab behavior", async () => {
+    const linkEvent = { ...event, content: { ...event.content } };
+    linkEvent.content["net.fhirfactory.harmonia.message_actions"] = {
+        version: 2,
+        actions: [{ id: actionId, kind: "link", label: "Open Sydney Morning Herald", url: "https://smh.com.au", icon: "newspaper" }],
+    };
+    const { module, calls } = makeModule();
+    await module.load();
+    const element = calls.renderer.renderer({ mxEvent: linkEvent }, () => null);
+    const component = new element.type(element.props);
+    const anchor = findElements(component.render(), "a")[0];
+    assert.equal(anchor.props.href, "https://smh.com.au/");
+    assert.equal(anchor.props.target, "_blank");
+    assert.equal(anchor.props.rel, "noopener noreferrer");
+    assert.equal(anchor.props["aria-label"], "Open Sydney Morning Herald");
+    assert.equal(anchor.children.length, 1);
+    assert.equal(anchor.children[0].type, "svg");
+    assert.equal(anchor.children[0].props.width, 22);
+});
+
+test("shows warning outcome icon for denied execution and does not fetch at render", async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ status: 403, json: async () => ({ code: "action_not_authorized" }) });
+    const { module, calls } = makeModule();
+    try {
+        await module.load();
+        const element = calls.renderer.renderer({ mxEvent: event }, () => null);
+        const component = new element.type(element.props);
+        await findElements(component.render(), "button")[1].props.onClick();
+        const output = component.render();
+        const outcome = findElements(output, "span").find((node) => node.props.role === "alert");
+        assert.equal(outcome.children[0].type, "svg");
+        assert.match(outcome.children[1], /denied/);
     } finally {
         globalThis.fetch = originalFetch;
     }

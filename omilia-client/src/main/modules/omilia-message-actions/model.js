@@ -1,4 +1,5 @@
 import { createRoomNavigationContext, parsePresentationEndpoints, resolveNavigationUrl } from "../omilia-contextual-navigation/model.js";
+import { resolveIcon } from "./icons.js";
 
 const ACTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const ROOM_ID = /^!(?:[^:\s]{1,255}:\S{1,255}|[A-Za-z0-9_-]{43})$/;
@@ -19,9 +20,10 @@ function parseLabel(value) {
 export function parseMessageActions(content, sender, trustedSenders) {
     if (!Array.isArray(trustedSenders) || !trustedSenders.includes(sender)) return [];
     const descriptor = content?.[ACTIONS_KEY];
-    if (!hasOnlyKeys(descriptor, ["version", "actions"]) || descriptor.version !== 1 ||
+    if (!hasOnlyKeys(descriptor, ["version", "actions"]) || ![1, 2].includes(descriptor.version) ||
         !Array.isArray(descriptor.actions) || descriptor.actions.length < 1 || descriptor.actions.length > 3) return [];
 
+    const version = descriptor.version;
     const ids = new Set();
     const parsed = [];
     for (const raw of descriptor.actions) {
@@ -29,13 +31,15 @@ export function parseMessageActions(content, sender, trustedSenders) {
         const label = parseLabel(raw.label);
         if (!label) return [];
         ids.add(raw.id);
-        if (raw.kind === "execute" && hasOnlyKeys(raw, ["id", "kind", "label", "operation"]) && OPERATIONS.has(raw.operation)) {
-            parsed.push({ id: raw.id, kind: raw.kind, label, operation: raw.operation });
+        const iconKeys = version === 2 ? ["icon"] : [];
+        const icon = version === 2 && resolveIcon(raw.icon) ? raw.icon : undefined;
+        if (raw.kind === "execute" && hasOnlyKeys(raw, ["id", "kind", "label", "operation", ...iconKeys]) && OPERATIONS.has(raw.operation)) {
+            parsed.push({ id: raw.id, kind: raw.kind, label, operation: raw.operation, ...(icon ? { icon } : {}) });
             continue;
         }
-        if (raw.kind === "navigate" && hasOnlyKeys(raw, ["id", "kind", "label", "target"])) {
+        if (raw.kind === "navigate" && hasOnlyKeys(raw, ["id", "kind", "label", "target", ...iconKeys])) {
             if (raw.target && hasOnlyKeys(raw.target, ["roomId"]) && ROOM_ID.test(raw.target.roomId || "")) {
-                parsed.push({ id: raw.id, kind: raw.kind, label, target: { roomId: raw.target.roomId } });
+                parsed.push({ id: raw.id, kind: raw.kind, label, target: { roomId: raw.target.roomId }, ...(icon ? { icon } : {}) });
                 continue;
             }
             try {
@@ -45,15 +49,32 @@ export function parseMessageActions(content, sender, trustedSenders) {
                     ui: { page: "collaboration-room", scope: "timeline" },
                 };
                 const context = createRoomNavigationContext({ target: raw.target }, source, { intent: "inspect" });
-                parsed.push({ id: raw.id, kind: raw.kind, label, target: raw.target, context });
+                parsed.push({ id: raw.id, kind: raw.kind, label, target: raw.target, context, ...(icon ? { icon } : {}) });
                 continue;
             } catch {
                 return [];
             }
         }
+        if (version === 2 && raw.kind === "link" && hasOnlyKeys(raw, ["id", "kind", "label", "url", "icon"])) {
+            const url = parseExternalUrl(raw.url);
+            if (!url) return [];
+            parsed.push({ id: raw.id, kind: raw.kind, label, url, icon: resolveIcon(raw.icon) ? raw.icon : "pop-out" });
+            continue;
+        }
         return [];
     }
     return parsed;
+}
+
+function parseExternalUrl(value) {
+    if (typeof value !== "string" || !value || value.length > 2048 || value !== value.trim()) return null;
+    try {
+        const url = new URL(value);
+        if (url.protocol !== "https:" || url.username || url.password) return null;
+        return url.href;
+    } catch {
+        return null;
+    }
 }
 
 export function buildExecuteRequest(action, roomId, eventId) {

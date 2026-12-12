@@ -7,6 +7,9 @@ import {
     parseMessageActions,
     resolveNavigationAction,
 } from "./model.js";
+import { iconIdentifiers, resolveIcon } from "./icons.js";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 const sender = "@agora-publisher:omilia.local";
 const entity = { type: "device", instance: "urn:uuid:50000000-0000-4000-8000-000000000001", scope: "operational" };
@@ -58,4 +61,58 @@ test("maps permitted, denied, expired, unavailable, and stale server outcomes", 
     assert.match(mapActionOutcome(410, { code: "action_expired" }).message, /expired/);
     assert.match(mapActionOutcome(404, { code: "action_unavailable" }).message, /no longer available/);
     assert.match(mapActionOutcome(409, { code: "action_already_completed" }).message, /already been completed/);
+});
+
+test("keeps the v1 contract unchanged and accepts only allowlisted v2 icons", () => {
+    assert.deepEqual(parseMessageActions(descriptor, sender, [sender])[0].kind, "navigate");
+    const v1WithIcon = structuredClone(descriptor);
+    v1WithIcon["net.fhirfactory.harmonia.message_actions"].actions[0].icon = "pop-out";
+    assert.deepEqual(parseMessageActions(v1WithIcon, sender, [sender]), []);
+
+    const v2 = structuredClone(descriptor);
+    v2["net.fhirfactory.harmonia.message_actions"].version = 2;
+    v2["net.fhirfactory.harmonia.message_actions"].actions[0].icon = "pop-out";
+    v2["net.fhirfactory.harmonia.message_actions"].actions[1].icon = "check";
+    const parsed = parseMessageActions(v2, sender, [sender]);
+    assert.equal(parsed[0].icon, "pop-out");
+    assert.equal(parsed[1].icon, "check");
+
+    for (const invalid of ["<svg/onload=alert(1)>", "https://bad.example/icon.svg", 42, null]) {
+        const unsafeIcon = structuredClone(v2);
+        unsafeIcon["net.fhirfactory.harmonia.message_actions"].actions[0].icon = invalid;
+        assert.equal(parseMessageActions(unsafeIcon, sender, [sender])[0].icon, undefined);
+    }
+});
+
+test("validates v2 external links and uses a local icon fallback", () => {
+    const linkDescriptor = {
+        "net.fhirfactory.harmonia.message_actions": {
+            version: 2,
+            actions: [{ id: actionId, kind: "link", label: "Open Sydney Morning Herald", url: "https://smh.com.au", icon: "newspaper" }],
+        },
+    };
+    const parsed = parseMessageActions(linkDescriptor, sender, [sender]);
+    assert.deepEqual(parsed[0], { id: actionId, kind: "link", label: "Open Sydney Morning Herald", url: "https://smh.com.au/", icon: "newspaper" });
+    linkDescriptor["net.fhirfactory.harmonia.message_actions"].actions[0].icon = "invalid";
+    assert.equal(parseMessageActions(linkDescriptor, sender, [sender])[0].icon, "pop-out");
+
+    for (const url of ["javascript:alert(1)", "data:text/html,hi", "http://smh.com.au", "https://user:pass@smh.com.au", "not a URL"]) {
+        linkDescriptor["net.fhirfactory.harmonia.message_actions"].actions[0].url = url;
+        assert.deepEqual(parseMessageActions(linkDescriptor, sender, [sender]), [], url);
+    }
+    linkDescriptor["net.fhirfactory.harmonia.message_actions"].actions[0].url = `https://smh.com.au/${"a".repeat(2048)}`;
+    assert.deepEqual(parseMessageActions(linkDescriptor, sender, [sender]), []);
+});
+
+test("resolves catalogue SVG paths locally without external references", async () => {
+    assert.deepEqual([...iconIdentifiers].sort(), ["check", "newspaper", "pop-out", "warning"]);
+    assert.equal(resolveIcon("javascript:alert(1)"), null);
+    for (const identifier of iconIdentifiers) {
+        const source = await readFile(new URL(`./icons/${identifier}.svg`, import.meta.url), "utf8");
+        const icon = resolveIcon(identifier);
+        for (const { d } of icon.paths) assert.ok(source.includes(d));
+        assert.match(source, /stroke="currentColor"/);
+        assert.doesNotMatch(source, /(?:href|url\(|<script|<foreignObject)/i);
+        assert.ok(fileURLToPath(new URL(`./icons/${identifier}.svg`, import.meta.url)).includes("/omilia-message-actions/icons/"));
+    }
 });

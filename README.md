@@ -114,6 +114,10 @@ E6.3 demonstrates Matrix formatted messages rendered through Element's existing 
 
 With the existing services running, enable and post the demo fixture as described in the E6.3 guide. It uses the configured pump Room and refuses encrypted Rooms; it does not reset Synapse or browser profiles.
 
+## E6.4 — Inline icons
+
+E6.4 extends the trusted Omilia message-action renderer with a small local SVG catalogue selected by semantic identifiers in v2 descriptors. It preserves v1 E6.3 actions and Element's formatted-message sanitizer. The separate icon demo includes contextual navigation, permitted and denied simulated operations, and an icon-only newspaper link to <https://smh.com.au>; see [`docs/e6.4-inline-icons.md`](docs/e6.4-inline-icons.md) for security boundaries, focused checks, and browser verification status.
+
 ## Project structure
 
 - The root Maven project provides version pins and aggregates the modules.

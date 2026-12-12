@@ -52,6 +52,44 @@ public final class RichMessageCatalogue {
         return content;
     }
 
+    public static ObjectNode iconMessage(String entityLabel, EntityKey entity, String acknowledgeId, String deniedId) {
+        ObjectNode content = JSON.createObjectNode();
+        content.put("msgtype", "m.text");
+        content.put("body", "E6.4 inline icon demonstration — " + entityLabel + ".");
+        content.put("format", "org.matrix.custom.html");
+        content.put("formatted_body", "<p><strong>%s</strong> — locally supplied icons are presentation hints only.</p>".formatted(escape(entityLabel)));
+        ArrayNode actions = JSON.createArrayNode();
+        actions.add(navigationAction(entity).put("icon", "pop-out"));
+        actions.add(executeAction(acknowledgeId, "Acknowledge", "acknowledge").put("icon", "check"));
+        actions.add(executeAction(deniedId, "Silence alarm (denial demo)", "silence-alarm").put("icon", "warning"));
+        ObjectNode descriptor = content.putObject(ACTIONS_KEY);
+        descriptor.put("version", 2);
+        descriptor.set("actions", actions);
+        return content;
+    }
+
+    public static ObjectNode iconEdgeCaseMessage(EntityKey entity) {
+        ObjectNode content = JSON.createObjectNode();
+        content.put("msgtype", "m.text");
+        content.put("body", "E6.4 newspaper icon external link demonstration.");
+        content.put("format", "org.matrix.custom.html");
+        content.put("formatted_body", "<p>Open the Sydney Morning Herald using the locally rendered newspaper icon.</p>");
+        ArrayNode actions = JSON.createArrayNode();
+        ObjectNode link = JSON.createObjectNode();
+        link.put("id", java.util.UUID.randomUUID().toString());
+        link.put("kind", "link");
+        link.put("label", "Open Sydney Morning Herald");
+        link.put("url", "https://smh.com.au");
+        link.put("icon", "newspaper");
+        actions.add(link);
+        actions.add(navigationAction(entity).put("icon", "<svg onload=alert(1)>"));
+        actions.add(navigationAction(entity).put("icon", "https://smh.com.au/icon.svg"));
+        ObjectNode descriptor = content.putObject(ACTIONS_KEY);
+        descriptor.put("version", 2);
+        descriptor.set("actions", actions);
+        return content;
+    }
+
     private static ObjectNode navigationAction(EntityKey entity) {
         ObjectNode action = JSON.createObjectNode();
         action.put("id", java.util.UUID.randomUUID().toString());

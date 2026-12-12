@@ -71,6 +71,35 @@ class MessageActionServiceTest {
     }
 
     @Test
+    void createsV2IconMessagesAndRegistersTheirExecuteActions(@TempDir Path tempDir) throws Exception {
+        try (TokenServer tokens = new TokenServer()) {
+            FakeMatrix matrix = new FakeMatrix();
+            MessageActionService service = service(matrix, tokens, tempDir.resolve("actions.json"));
+            List<String> eventIds = service.createIconDemoMessages(ROOM_ID, PUMP, "Infusion Pump");
+
+            assertEquals(2, eventIds.size());
+            JsonNode iconMessage = matrix.sent.getFirst().content;
+            JsonNode descriptor = iconMessage.path(RichMessageCatalogue.ACTIONS_KEY);
+            assertEquals(2, descriptor.path("version").asInt());
+            assertEquals("pop-out", action(matrix.sent.getFirst(), 0).path("icon").asText());
+            assertEquals("check", action(matrix.sent.getFirst(), 1).path("icon").asText());
+            assertEquals("warning", action(matrix.sent.getFirst(), 2).path("icon").asText());
+
+            JsonNode newspaper = action(matrix.sent.get(1), 0);
+            assertEquals("link", newspaper.path("kind").asText());
+            assertEquals("newspaper", newspaper.path("icon").asText());
+            assertEquals("https://smh.com.au", newspaper.path("url").asText());
+            assertEquals("<svg onload=alert(1)>", action(matrix.sent.get(1), 1).path("icon").asText());
+            assertEquals("https://smh.com.au/icon.svg", action(matrix.sent.get(1), 2).path("icon").asText());
+
+            MessageActionService.ActionResult result = service.execute(request(action(matrix.sent.getFirst(), 1), eventIds.getFirst()), "valid token");
+            assertEquals("completed", result.status());
+            assertEquals(403, assertThrows(MessageActionException.class,
+                    () -> service.execute(request(action(matrix.sent.getFirst(), 2), eventIds.getFirst()), "valid token")).status());
+        }
+    }
+
+    @Test
     void rejectsExpiredUnavailableBadTokenRoomMismatchAndNonMemberActions(@TempDir Path tempDir) throws Exception {
         try (TokenServer tokens = new TokenServer()) {
             FakeMatrix matrix = new FakeMatrix();

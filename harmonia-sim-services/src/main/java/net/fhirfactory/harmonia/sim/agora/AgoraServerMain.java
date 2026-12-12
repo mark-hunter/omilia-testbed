@@ -130,6 +130,27 @@ public final class AgoraServerMain {
                     respond(exchange, 200, result);
                     return;
                 }
+                if ("/api/v1/demo/icon-messages".equals(path) && "POST".equals(exchange.getRequestMethod()) &&
+                        demoMessages && origin == null && exchange.getRemoteAddress().getAddress().isLoopbackAddress()) {
+                    JsonNode body = readJson(exchange);
+                    if (!body.isObject() || !body.isEmpty()) {
+                        respond(exchange, 400, errorJson("invalid_request", "The icon demo endpoint accepts an empty JSON object"));
+                        return;
+                    }
+                    EntityKey entity = new EntityKey("device", "urn:uuid:50000000-0000-4000-8000-000000000001", "operational");
+                    ConfiguredDestinationResolver.Destination destination = destinations.resolve(entity);
+                    if (matrix.isEncrypted(destination.roomId())) {
+                        throw new PublicationException(409, "encrypted_room_unsupported", "This prototype cannot post icon demo messages into encrypted Rooms");
+                    }
+                    List<String> eventIds = messageActions.createIconDemoMessages(destination.roomId(), entity, catalogue.label(entity));
+                    ObjectNode result = JSON.createObjectNode();
+                    result.put("status", "posted");
+                    result.put("roomId", destination.roomId());
+                    var events = result.putArray("eventIds");
+                    eventIds.forEach(events::add);
+                    respond(exchange, 200, result);
+                    return;
+                }
                 if (!"POST".equals(exchange.getRequestMethod())) {
                     respond(exchange, 405, errorJson("method_not_allowed", "Only POST is supported"));
                     return;

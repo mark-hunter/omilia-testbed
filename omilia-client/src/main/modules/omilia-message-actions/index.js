@@ -5,6 +5,7 @@ import {
     parseMessageActions,
     resolveNavigationAction,
 } from "./model.js";
+import { resolveIcon } from "./icons.js";
 
 const React = window.React;
 const CONFIG_KEY = "net.fhirfactory.harmonia.omilia-message-actions";
@@ -36,6 +37,46 @@ function safeActionEndpoint(value) {
     }
     return url.href;
 }
+
+function renderIcon(identifier, size = 20) {
+    const icon = resolveIcon(identifier);
+    if (!icon) return null;
+    return React.createElement(
+        "svg",
+        {
+            "aria-hidden": true,
+            focusable: false,
+            viewBox: icon.viewBox,
+            width: size,
+            height: size,
+            style: { display: "block", flexShrink: 0, pointerEvents: "none" },
+        },
+        ...icon.paths.map((path, index) => React.createElement("path", { key: index, ...path })),
+    );
+}
+
+const actionButtonStyle = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    color: "var(--cpd-color-text-primary, inherit)",
+    background: "transparent",
+    border: "1px solid var(--cpd-color-border-interactive, currentColor)",
+    borderRadius: "4px",
+    padding: "4px 8px",
+    font: "inherit",
+    cursor: "pointer",
+};
+
+const actionLinkStyle = {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "32px",
+    height: "32px",
+    color: "var(--cpd-color-text-primary, inherit)",
+    textDecoration: "none",
+};
 
 class MessageActionControls extends React.Component {
     state = { busyIds: new Set(), outcomes: new Map() };
@@ -76,18 +117,30 @@ class MessageActionControls extends React.Component {
                 { className: "mx_OmiliaMessageActions_controls", role: "group", "aria-label": "Message actions" },
                 ...actions.map((action) => {
                     const outcome = this.state.outcomes.get(action.id);
-                    return React.createElement(
-                        "span",
-                        { key: action.id, className: "mx_OmiliaMessageActions_item" },
-                        React.createElement("button", {
+                    const control = action.kind === "link"
+                        ? React.createElement("a", {
+                            href: action.url,
+                            target: "_blank",
+                            rel: "noopener noreferrer",
+                            "aria-label": action.label,
+                            title: action.label,
+                            style: actionLinkStyle,
+                        }, renderIcon(action.icon, 22))
+                        : React.createElement("button", {
                             type: "button",
                             disabled: this.state.busyIds.has(action.id),
                             onClick: () => this.select(action),
-                        }, this.state.busyIds.has(action.id) ? "Working…" : action.label),
+                            style: actionButtonStyle,
+                        }, renderIcon(action.icon), this.state.busyIds.has(action.id) ? "Working…" : action.label);
+                    return React.createElement(
+                        "span",
+                        { key: action.id, className: "mx_OmiliaMessageActions_item" },
+                        control,
                         outcome && React.createElement("span", {
                             role: outcome.status === "success" ? "status" : "alert",
                             className: "mx_OmiliaMessageActions_outcome",
-                        }, outcome.message),
+                            style: { display: "inline-flex", alignItems: "center", gap: "4px", marginInlineStart: "6px" },
+                        }, renderIcon(outcome.status === "success" ? "check" : "warning"), outcome.message),
                     );
                 }),
             ),
