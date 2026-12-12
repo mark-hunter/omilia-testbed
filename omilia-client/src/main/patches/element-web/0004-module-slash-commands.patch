@@ -1,0 +1,239 @@
+diff --git a/packages/module-api/src/api/extras.ts b/packages/module-api/src/api/extras.ts
+--- a/packages/module-api/src/api/extras.ts
++++ b/packages/module-api/src/api/extras.ts
+@@ -53,3 +53,20 @@
+ export type RoomHeaderButtonsCallback = (roomId: string) => JSX.Element | undefined;
+ 
++/** A completion supplied by a module slash command. @alpha */
++export interface ModuleSlashCommandCompletion {
++    label: string;
++    description?: string;
++    /** Replacement text for the full command argument string. */
++    insertText: string;
++}
++
++/** A native Element composer slash command supplied by an application module. @alpha */
++export interface ModuleSlashCommand {
++    command: string;
++    args?: string;
++    description: string;
++    getCompletions(args: string, context: { roomId: string }): Promise<ModuleSlashCommandCompletion[]>;
++    run(args: string, context: { roomId: string; threadId: string | null }): void | Promise<void>;
++}
++
+ /**
+@@ -85,3 +85,9 @@
+     addRoomHeaderButtonCallback(cb: RoomHeaderButtonsCallback): void;
+ 
++    /** Adds local, non-message UI to the content slot for the active Room. */
++    addRoomContentCallback(cb: (roomId: string) => JSX.Element | undefined): void;
++
++    /** Registers a native slash command handled by a module. */
++    registerSlashCommand(command: ModuleSlashCommand): void;
++
+     /**
+diff --git a/apps/web/src/modules/ExtrasApi.ts b/apps/web/src/modules/ExtrasApi.ts
+--- a/apps/web/src/modules/ExtrasApi.ts
++++ b/apps/web/src/modules/ExtrasApi.ts
+@@ -10,5 +10,6 @@
+ import {
+     type SpacePanelItemProps,
+     type ExtrasApi,
+     type RoomHeaderButtonsCallback,
++    type ModuleSlashCommand,
+ } from "@element-hq/element-web-module-api";
+@@ -15,5 +16,6 @@
+ import { TypedEventEmitter } from "matrix-js-sdk/src/matrix";
+ 
+ import { useTypedEventEmitter } from "../hooks/useEventEmitter";
++import { registerModuleCommand } from "../slash-commands/SlashCommands";
+ 
+ export interface ModuleSpacePanelItem extends SpacePanelItemProps {
+@@ -38,8 +40,12 @@
+     public setSpacePanelItem(spacekey: string, item: SpacePanelItemProps): void {
+         this.spacePanelItems.set(spacekey, item);
+         this.emit(ExtrasApiEvent.SpacePanelItemsChanged);
+     }
++
++    public registerSlashCommand(command: ModuleSlashCommand): void {
++        registerModuleCommand(command);
++    }
+-
++
+     public getVisibleRoomBySpaceKey(spaceKey: string, cb: () => string[]): void {
+         this.visibleRoomBySpaceKey.set(spaceKey, cb);
+     }
+diff --git a/apps/web/src/slash-commands/command.ts b/apps/web/src/slash-commands/command.ts
+--- a/apps/web/src/slash-commands/command.ts
++++ b/apps/web/src/slash-commands/command.ts
+@@ -12,4 +12,5 @@
+ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+ import { type SlashCommand as SlashCommandEvent } from "@matrix-org/analytics-events/types/typescript/SlashCommand";
++import { type ModuleSlashCommand } from "@element-hq/element-web-module-api";
+ 
+ import { TimelineRenderingType } from "../contexts/RoomContext";
+@@ -59,3 +60,4 @@
+     isEnabled?(this: void, matrixClient: MatrixClient | null, roomId: string | null): boolean;
+     renderingTypes?: TimelineRenderingType[];
++    moduleCommand?: ModuleSlashCommand;
+ }
+@@ -72,2 +74,3 @@
+     public readonly analyticsName?: SlashCommandEvent["command"];
++    public readonly moduleCommand?: ModuleSlashCommand;
+     private readonly _isEnabled?: (matrixClient: MatrixClient | null, roomId: string | null) => boolean;
+@@ -84,3 +87,4 @@
+         this.renderingTypes = opts.renderingTypes;
+         this.analyticsName = opts.analyticsName;
++        this.moduleCommand = opts.moduleCommand;
+     }
+diff --git a/apps/web/src/slash-commands/SlashCommands.tsx b/apps/web/src/slash-commands/SlashCommands.tsx
+--- a/apps/web/src/slash-commands/SlashCommands.tsx
++++ b/apps/web/src/slash-commands/SlashCommands.tsx
+@@ -59,3 +59,4 @@
+ import { CommandCategories } from "./interface";
+ import { Command } from "./command";
++import { type ModuleSlashCommand } from "@element-hq/element-web-module-api";
+ import { goto, join } from "./join";
+@@ -873,6 +874,33 @@
+     cmd.aliases.forEach((alias) => {
+         CommandMap.set(alias, cmd);
+     });
+ });
+ 
++/** Register a module command with the normal composer parser and autocomplete list. */
++export function registerModuleCommand(moduleCommand: ModuleSlashCommand): Command {
++    if (!/^[a-z][a-z0-9_]{0,31}$/.test(moduleCommand.command)) {
++        throw new TypeError("Module slash command names must be lowercase ASCII words");
++    }
++    if (CommandMap.has(moduleCommand.command)) {
++        throw new Error(`Slash command /${moduleCommand.command} is already registered`);
++    }
++    if (typeof moduleCommand.description !== "string" || typeof moduleCommand.getCompletions !== "function" || typeof moduleCommand.run !== "function") {
++        throw new TypeError("Module slash command is missing required handlers or description");
++    }
++
++    const command = new Command({
++        command: moduleCommand.command,
++        args: moduleCommand.args,
++        description: moduleCommand.description as TranslationKey,
++        category: CommandCategories.actions,
++        moduleCommand,
++        runFn: function (_cli, roomId, threadId, args) {
++            return success(Promise.resolve().then(() => this.moduleCommand!.run(args || "", { roomId, threadId })).then(() => undefined));
++        },
++    });
++    Commands.push(command);
++    CommandMap.set(command.command, command);
++    return command;
++}
++
+ /**
+diff --git a/apps/web/src/autocomplete/CommandProvider.tsx b/apps/web/src/autocomplete/CommandProvider.tsx
+--- a/apps/web/src/autocomplete/CommandProvider.tsx
++++ b/apps/web/src/autocomplete/CommandProvider.tsx
+@@ -45,6 +45,30 @@
+         const { command, range } = this.getCurrentCommand(query, selection);
+         if (!command) return [];
+ 
++        this.matcher = new QueryMatcher(Commands, {
++            keys: ["command", "args", "description"],
++            funcs: [({ aliases }) => aliases.join(" ")],
++            context: this.renderingType,
++        });
++
+         const cli = MatrixClientPeg.get();
++        const exactCommand = CommandMap.get(command[1].slice(1));
++        if (exactCommand?.moduleCommand) {
++            if (!exactCommand.isEnabled(cli, this.room.roomId)) return [];
++            const args = command[0].slice(command[1].length).trimStart();
++            const completions = await exactCommand.moduleCommand.getCompletions(args, { roomId: this.room.roomId });
++            return completions.map((suggestion) => ({
++                completion: `${exactCommand.getCommand()} ${suggestion.insertText}`,
++                type: "command",
++                component: (
++                    <TextualCompletion
++                        title={suggestion.label}
++                        subtitle={suggestion.description || exactCommand.args}
++                        description={exactCommand.moduleCommand.description}
++                    />
++                ),
++                range: range!,
++            }));
++        }
+ 
+         let matches: Command[] = [];
+diff --git a/apps/web/src/autocomplete/CommandProvider.test.ts b/apps/web/src/autocomplete/CommandProvider.test.ts
+--- a/apps/web/src/autocomplete/CommandProvider.test.ts
++++ b/apps/web/src/autocomplete/CommandProvider.test.ts
+@@ -30,1 +30,34 @@
++    it("provides module command and contextual argument completions", async () => {
++        const command = "harmoniae7providertest";
++        SlashCommands.registerModuleCommand({
++            command,
++            description: "Test dynamic command",
++            getCompletions: async (args) => args === ""
++                ? [{ label: "entity", insertText: "entity " }]
++                : args === "entity "
++                    ? [{ label: "--type", insertText: "entity --type=Node " }]
++                    : [],
++            run: async () => undefined,
++        });
++        const provider = new CommandProvider(room);
++
++        const commandMatch = await provider.getCompletions("/harm", { beginning: true, start: 0, end: 5 });
++        expect(commandMatch[0].completion).toBe("/harmoniae7providertest ");
++
++        const resource = await provider.getCompletions("/harmoniae7providertest", {
++            beginning: true, start: 0, end: "/harmoniae7providertest".length,
++        });
++        expect(resource[0].completion).toBe("/harmoniae7providertest entity ");
++
++        const parameter = await provider.getCompletions("/harmoniae7providertest entity ", {
++            beginning: true, start: 0, end: "/harmoniae7providertest entity ".length,
++        });
++        expect(parameter[0].completion).toBe("/harmoniae7providertest entity --type=Node ");
++
++        const completed = await provider.getCompletions("/harmoniae7providertest entity --type=Node --action=List", {
++            beginning: true, start: 0, end: "/harmoniae7providertest entity --type=Node --action=List".length,
++        });
++        expect(completed).toEqual([]);
++    });
++
+     it("should filter out disabled commands when arguments are provided", async () => {
+diff --git a/apps/web/src/modules/ExtrasApi.test.tsx b/apps/web/src/modules/ExtrasApi.test.tsx
+--- a/apps/web/src/modules/ExtrasApi.test.tsx
++++ b/apps/web/src/modules/ExtrasApi.test.tsx
+@@ -22,3 +22,4 @@
+ import { RoomView } from "../components/structures/RoomView";
+ import { ModuleApi } from "./Api";
++import { CommandMap } from "../slash-commands/SlashCommands";
+ 
+@@ -78,3 +79,16 @@
+         expect(callback).toHaveBeenCalled();
+     });
++
++    it("registers native module commands and rejects built-in collisions", () => {
++        const command = {
++            command: "modulee7extrastest",
++            description: "Local command test",
++            getCompletions: vi.fn().mockResolvedValue([]),
++            run: vi.fn().mockResolvedValue(undefined),
++        };
++        ModuleApi.instance.extras.registerSlashCommand(command);
++        expect(CommandMap.get(command.command)?.moduleCommand).toBe(command);
++        expect(() => ModuleApi.instance.extras.registerSlashCommand({ ...command, command: "plain" })).toThrow(/already registered/);
++    });
++
+ });
+diff --git a/packages/module-api/element-web-module-api.api.md b/packages/module-api/element-web-module-api.api.md
+--- a/packages/module-api/element-web-module-api.api.md
++++ b/packages/module-api/element-web-module-api.api.md
+@@ -291,6 +291,8 @@
+ export interface ExtrasApi {
++    addRoomContentCallback(cb: (roomId: string) => JSX.Element | undefined): void;
+     addRoomHeaderButtonCallback(cb: RoomHeaderButtonsCallback): void;
+     getVisibleRoomBySpaceKey(spaceKey: string, cb: () => string[]): void;
++    registerSlashCommand(command: ModuleSlashCommand): void;
+     setCreditsAttribution(attributionId: string, render: () => JSX.Element): void;
+     setSpacePanelItem(spaceKey: string, props: SpacePanelItemProps): void;
+ }

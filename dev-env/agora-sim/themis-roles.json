@@ -1,0 +1,10 @@
+{
+    "roles": {
+        "@testuser:omilia.local": "Engineering",
+        "@iris-e5-verifier:omilia.local": "Engineering"
+    },
+    "permissions": {
+        "Engineering": ["entity:List:Node"],
+        "Restricted": []
+    }
+}

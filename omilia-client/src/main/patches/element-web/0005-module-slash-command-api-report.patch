@@ -1,0 +1,38 @@
+diff --git a/packages/module-api/element-web-module-api.api.md b/packages/module-api/element-web-module-api.api.md
+--- a/packages/module-api/element-web-module-api.api.md
++++ b/packages/module-api/element-web-module-api.api.md
+@@ -378,6 +378,34 @@
+     start(): Promise<void>;
+ }
+ 
++// @alpha
++export interface ModuleSlashCommand {
++    // (undocumented)
++    args?: string;
++    // (undocumented)
++    command: string;
++    // (undocumented)
++    description: string;
++    // (undocumented)
++    getCompletions(args: string, context: {
++        roomId: string;
++    }): Promise<ModuleSlashCommandCompletion[]>;
++    // (undocumented)
++    run(args: string, context: {
++        roomId: string;
++        threadId: string | null;
++    }): void | Promise<void>;
++}
++
++// @alpha
++export interface ModuleSlashCommandCompletion {
++    // (undocumented)
++    description?: string;
++    insertText: string;
++    // (undocumented)
++    label: string;
++}
++
+ // @public
+ export interface NavigationApi {
+     openRoom(roomIdOrAlias: string, opts?: OpenRoomOptions): void;

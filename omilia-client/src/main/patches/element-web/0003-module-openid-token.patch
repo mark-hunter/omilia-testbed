@@ -49,3 +49,11 @@ diff --git a/apps/web/src/modules/ClientApi.test.ts b/apps/web/src/modules/Clien
      describe("waitForClientStarted", () => {
          it("should resolve once the client has started", async () => {
              const dispatcher = new MatrixDispatcher();
+diff --git a/packages/module-api/element-web-module-api.api.md b/packages/module-api/element-web-module-api.api.md
+--- a/packages/module-api/element-web-module-api.api.md
++++ b/packages/module-api/element-web-module-api.api.md
+@@ -101,3 +101,4 @@
+     getRoom: (id: string) => Room | null;
++    requestOpenIdToken(): Promise<string>;
+     waitForClientStarted(): Promise<void>;
+ }

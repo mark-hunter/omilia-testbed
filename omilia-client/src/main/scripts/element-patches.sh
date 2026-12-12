@@ -10,7 +10,13 @@ patch_files=("${patch_dir}"/*.patch)
 apply_patch() {
     local patch_file="$1"
     shift
-    sed -e '$a\' "${patch_file}" | git -C "${element_dir}" apply "$@"
+    local -a whitespace_options=()
+    case "${patch_file##*/}" in
+        0003-module-openid-token.patch|0004-module-slash-commands.patch|0005-module-slash-command-api-report.patch)
+            whitespace_options=(--ignore-space-change)
+            ;;
+    esac
+    sed -e '$a\' "${patch_file}" | git -C "${element_dir}" apply "${whitespace_options[@]}" "$@"
 }
 
 fail_on_conflict() {

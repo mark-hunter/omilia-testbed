@@ -16,7 +16,7 @@ git clone --recurse-submodules <repository-url>
 cd omilia-testbed
 ```
 
-Build Element Web and install the locked frontend dependencies. This applies the ordered E3/E4 patch series in the submodule worktree; the patches are reversible with `bash omilia-client/src/main/scripts/element-patches.sh revert` and are not committed to Element's history:
+Build Element Web and install the locked frontend dependencies. This applies the ordered E3/E4/E6.2/E6.4/E7 patch series in the submodule worktree; the patches are reversible with `bash omilia-client/src/main/scripts/element-patches.sh revert` and are not committed to Element's history:
 
 ```bash
 mvn -pl omilia-client compile
@@ -117,6 +117,12 @@ With the existing services running, enable and post the demo fixture as describe
 ## E6.4 — Inline icons
 
 E6.4 extends the trusted Omilia message-action renderer with a small local SVG catalogue selected by semantic identifiers in v2 descriptors. It preserves v1 E6.3 actions and Element's formatted-message sanitizer. The separate icon demo includes contextual navigation, permitted and denied simulated operations, and an icon-only newspaper link to <https://smh.com.au>; see [`docs/e6.4-inline-icons.md`](docs/e6.4-inline-icons.md) for security boundaries, focused checks, and browser verification status.
+
+## E7 — Native `/harmonia` command completion
+
+**Status:** ACCEPTED WITH QUALIFICATIONS by the Solution Architect (simulated Harmonia services, Themis and identity integration; limited command vocabulary; production architecture deferred).
+
+E7 registers `/harmonia` with Element's normal composer and provides dynamic, Room-aware completion for the simulated `entity --type=Node --action=List` operation. Agora independently validates syntax, authenticated identity, managed Room context, membership, and simulated Themis authorization; results are rendered locally and never posted as Matrix events. See [`docs/e7-harmonia-command-completion.md`](docs/e7-harmonia-command-completion.md) for setup, focused checks, security boundaries, and Element limitations.
 
 ## Project structure
 

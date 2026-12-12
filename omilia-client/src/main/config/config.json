@@ -9,7 +9,7 @@
     "integrations_ui_url": "",
     "integrations_rest_url": "",
     "integrations_widgets_urls": [],
-    "modules": ["/omilia/omilia-navigation/index.js", "/omilia/omilia-widget-containers/index.js", "/omilia/omilia-contextual-navigation/index.js", "/omilia/omilia-message-actions/index.js"],
+    "modules": ["/omilia/omilia-navigation/index.js", "/omilia/omilia-widget-containers/index.js", "/omilia/omilia-contextual-navigation/index.js", "/omilia/omilia-message-actions/index.js", "/omilia/omilia-harmonia-commands/index.js"],
     "net.fhirfactory.harmonia.omilia-navigation": {
         "entityEventType": "net.fhirfactory.harmonia.entity",
         "attentionSpaceKey": "omilia-attention"
@@ -32,6 +32,10 @@
         "trustedSenders": ["@agora-publisher:omilia.local"],
         "presentationEndpointsUrl": "http://localhost:8091/presentation-endpoints.json",
         "allowedEndpointOrigins": ["http://localhost:8080", "http://localhost:8093", "http://localhost:8094"]
+    },
+    "net.fhirfactory.harmonia.omilia-harmonia-commands": {
+        "agoraVocabularyUrl": "http://localhost:8095/api/v1/commands/vocabulary",
+        "agoraExecuteUrl": "http://localhost:8095/api/v1/commands/execute"
     },
     "default_federate": false,
     "room_directory": {

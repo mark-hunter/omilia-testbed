@@ -27,13 +27,15 @@ public final class AgoraServerMain {
         Path config = Path.of(System.getenv().getOrDefault("AGORA_WIDGET_CONFIG", "dev-env/agora-sim/widget-containers.json"));
         Path cataloguePath = Path.of(System.getenv().getOrDefault("AGORA_PUBLICATION_CATALOGUE", "dev-env/agora-sim/publication-catalogue.json"));
         Path actionRegistryPath = Path.of(System.getenv().getOrDefault("E63_MESSAGE_ACTION_REGISTRY", "dev-env/agora-sim/message-actions.json"));
+        Path rolesPath = Path.of(System.getenv().getOrDefault("E7_THEMIS_ROLES", "dev-env/agora-sim/themis-roles.json"));
         boolean testFaults = Boolean.parseBoolean(System.getenv().getOrDefault("E62_TEST_FAULTS", "false"));
         boolean demoMessages = Boolean.parseBoolean(System.getenv().getOrDefault("E63_DEMO_MESSAGES", "false"));
         MatrixClient matrix = new HttpMatrixClient(homeserver, credentials.username(), credentials.password());
         var destinations = new ConfiguredDestinationResolver(config, matrix);
         var catalogue = new PublicationCatalogue(cataloguePath);
-        var themis = new SimulatedThemis();
+        var themis = new SimulatedThemis(rolesPath);
         var actions = new MessageActionService(matrix, new OpenIdVerifier(homeserver), themis, actionRegistryPath);
+        var commands = new HarmoniaCommandService(config, matrix, new OpenIdVerifier(homeserver), themis);
         var service = new PublicationService(
                 new HttpInformationOperationLookup(informationUrl),
                 destinations,
@@ -42,7 +44,7 @@ public final class AgoraServerMain {
                 themis
         );
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-        server.createContext("/api/v1/", new Handler(service, testFaults, actions, destinations, matrix, catalogue, demoMessages));
+        server.createContext("/api/v1/", new Handler(service, testFaults, actions, destinations, matrix, catalogue, demoMessages, commands));
         server.start();
         System.out.println("E6 Agora simulation service listening at http://127.0.0.1:" + port);
     }
@@ -57,13 +59,15 @@ public final class AgoraServerMain {
         private final MatrixClient matrix;
         private final PublicationCatalogue catalogue;
         private final boolean demoMessages;
+        private final HarmoniaCommandService commands;
 
         Handler(PublicationService service, boolean testFaults) {
-            this(service, testFaults, null, null, null, null, false);
+            this(service, testFaults, null, null, null, null, false, null);
         }
 
         Handler(PublicationService service, boolean testFaults, MessageActionService messageActions,
-                ConfiguredDestinationResolver destinations, MatrixClient matrix, PublicationCatalogue catalogue, boolean demoMessages) {
+                ConfiguredDestinationResolver destinations, MatrixClient matrix, PublicationCatalogue catalogue, boolean demoMessages,
+                HarmoniaCommandService commands) {
             this.service = service;
             this.testFaults = testFaults;
             this.messageActions = messageActions;
@@ -71,6 +75,7 @@ public final class AgoraServerMain {
             this.matrix = matrix;
             this.catalogue = catalogue;
             this.demoMessages = demoMessages;
+            this.commands = commands;
         }
 
         @Override
@@ -101,6 +106,13 @@ public final class AgoraServerMain {
                     switch (body.path("mode").asText()) {
                         case "fail-next-publication" -> service.failNextMatrixPublication();
                         case "response-lost-after-send" -> service.loseNextResponseAfterSend();
+                        case "fail-next-command" -> {
+                            if (commands == null) {
+                                respond(exchange, 400, errorJson("invalid_fault", "Command execution is unavailable"));
+                                return;
+                            }
+                            commands.failNextExecution();
+                        }
                         default -> {
                             respond(exchange, 400, errorJson("invalid_fault", "Unknown test fault mode"));
                             return;
@@ -180,7 +192,25 @@ public final class AgoraServerMain {
                     respond(exchange, 200, response);
                     return;
                 }
+                if ("/api/v1/commands/vocabulary".equals(path) || "/api/v1/commands/execute".equals(path)) {
+                    if (commands == null) {
+                        respond(exchange, 404, errorJson("not_found", "Command service is unavailable"));
+                        return;
+                    }
+                    JsonNode body = readJson(exchange);
+                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                    String token = authorization != null && authorization.startsWith("Bearer ") ? authorization.substring(7) : null;
+                    ObjectNode response = "/api/v1/commands/vocabulary".equals(path)
+                            ? commands.vocabulary(body, token)
+                            : commands.execute(body, token);
+                    respond(exchange, 200, response);
+                    return;
+                }
                 respond(exchange, 404, errorJson("not_found", "Not found"));
+            } catch (HarmoniaCommandException error) {
+                ObjectNode body = errorJson(error.code(), error.getMessage());
+                body.put("category", error.category());
+                respond(exchange, error.status(), body);
             } catch (MessageActionException error) {
                 respond(exchange, error.status(), errorJson(error.code(), error.getMessage()));
             } catch (PublicationException error) {
