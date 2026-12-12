@@ -6,6 +6,7 @@ import Skeleton from "primevue/skeleton";
 import { isEmbeddedWindow, parseEntityContext } from "./context.js";
 import AttributeGrid from "./components/AttributeGrid.vue";
 import EntitySummary from "./components/EntitySummary.vue";
+import NoteEditor from "./components/NoteEditor.vue";
 import ObservationList from "./components/ObservationList.vue";
 import TaskList from "./components/TaskList.vue";
 import { fetchEntity, fetchTasks } from "./entityClient.js";
@@ -83,7 +84,13 @@ watch(
   async (state, _previous, onCleanup) => {
     const version = ++requestVersion.value;
     if (activeController) activeController.abort();
-    entity.value = null;
+    const previousEntity = _previous?.context?.entity;
+    const nextEntity = state?.context?.entity;
+    const sameEntity = previousEntity && nextEntity &&
+      previousEntity.type === nextEntity.type &&
+      previousEntity.instance === nextEntity.instance &&
+      previousEntity.scope === nextEntity.scope;
+    if (!sameEntity) entity.value = null;
     error.value = "";
     if (state.status !== "valid" || !state.context) {
       loading.value = false;
@@ -348,13 +355,18 @@ onUnmounted(() => {
     </div>
 
     <section v-if="contextState.context" class="entity-content" aria-live="polite">
-      <div v-if="loading" class="loading-card" aria-label="Loading entity information">
+      <div v-if="loading && !entity" class="loading-card" aria-label="Loading entity information">
         <Skeleton width="55%" height="1.3rem" />
         <Skeleton width="35%" height="1rem" />
         <Skeleton height="4rem" />
       </div>
       <template v-else-if="entity">
         <EntitySummary :entity="{ ...entity, scope: contextState.context.entity.scope }" />
+        <NoteEditor
+          v-if="standalone && ['device', 'room'].includes(contextState.context.entity.type)"
+          :entity="contextState.context.entity"
+          :can-publish="false"
+        />
 
         <nav class="navigation-actions" aria-label="Related presentations">
           <Button label="Open Omilia collaboration context" size="small" outlined @click="navigateToOmilia" />

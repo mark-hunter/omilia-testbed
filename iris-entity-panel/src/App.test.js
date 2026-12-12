@@ -59,6 +59,7 @@ function navigationFetch(entityResult = entity(pump, "Infusion Pump IP-042")) {
   return vi.fn(async (requestUrl) => {
     const url = new URL(requestUrl);
     if (url.pathname === "/presentation-endpoints.json") return jsonResponse(endpointRegistry);
+    if (url.pathname.startsWith("/api/v1/notes/")) return jsonResponse({ note: "Saved information note", version: 1 });
     if (url.pathname.startsWith("/api/v1/tasks/")) return jsonResponse({ tasks: [{ id: "pump-review", title: "Verify infusion safety", status: "In progress", owner: "Clinical engineering", due: "2026-12-11T09:00:00Z" }] });
     return response(entityResult);
   });
@@ -78,7 +79,9 @@ afterEach(() => {
 describe("Iris entity panel", () => {
   it("shows valid simulated entity information and ignores unsolicited postMessage data", async () => {
     window.history.replaceState({}, "", `/${pumpContext}`);
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(entity(pump, "Infusion Pump IP-042"))));
+    vi.stubGlobal("fetch", vi.fn(async (requestUrl) => new URL(requestUrl).pathname.startsWith("/api/v1/notes/")
+      ? jsonResponse({ note: "Saved information note", version: 1 })
+      : response(entity(pump, "Infusion Pump IP-042"))));
     const wrapper = mountApp();
     await flushPromises();
 
@@ -122,6 +125,23 @@ describe("Iris entity panel", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Triage Room 1");
     expect(wrapper.text()).not.toContain("Infusion Pump IP-042");
+    wrapper.unmount();
+  });
+
+  it("keeps an unsaved note draft mounted when the same standalone context refreshes", async () => {
+    window.history.replaceState({}, "", `/${pumpStandaloneContext}`);
+    const fetch = navigationFetch(entity(pump, "Infusion Pump IP-042"));
+    vi.stubGlobal("fetch", fetch);
+    const wrapper = mountApp();
+    await flushPromises();
+    const editor = wrapper.get('textarea[aria-label="Operational note"]');
+    await editor.setValue("Unsaved draft survives refresh");
+
+    await wrapper.get('button[aria-label="Refresh entity information"]').trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get('textarea[aria-label="Operational note"]').element.value).toBe("Unsaved draft survives refresh");
+    expect(fetch.mock.calls.filter(([url]) => new URL(url).pathname.startsWith("/api/v1/notes/")).length).toBe(1);
     wrapper.unmount();
   });
 
@@ -202,7 +222,9 @@ describe("Iris entity panel", () => {
   it("reports a blocked presentation registry request without hiding loaded entity data", async () => {
     window.history.replaceState({}, "", `/?${pumpContext.slice(1)}`);
     vi.stubGlobal("fetch", vi.fn(async (requestUrl) => {
-      if (new URL(requestUrl).pathname === "/presentation-endpoints.json") throw new TypeError("Failed to fetch");
+      const path = new URL(requestUrl).pathname;
+      if (path === "/presentation-endpoints.json") throw new TypeError("Failed to fetch");
+      if (path.startsWith("/api/v1/notes/")) return jsonResponse({ note: "Saved information note", version: 1 });
       return response(entity(pump, "Infusion Pump IP-042"));
     }));
     const wrapper = mountApp();

@@ -5,6 +5,7 @@ import {
     deserializeNavigationContext,
     parseEndpointRegistry,
 } from "../harmonia-navigation-contract/navigation-contract.js";
+import { createPublicationRequest, createPublicationResult } from "../harmonia-collaboration-contract/collaboration-contract.js";
 
 const eventListeners = new Map();
 globalThis.window = {
@@ -49,6 +50,7 @@ function makeApi(overrides = {}) {
                 default_server_config: { "m.homeserver": { base_url: "http://localhost:8008" } },
                 [configKey]: {
                     agoraConfigUrl: configUrl,
+                    agoraPublicationUrl: "http://localhost:8095/api/v1/publications",
                     presentationEndpointsUrl: "http://localhost:8091/presentation-endpoints.json",
                     allowedContentOrigins: ["http://localhost:8092"],
                     allowedEndpointOrigins: ["http://localhost:8080", "http://localhost:8093"],
@@ -57,6 +59,7 @@ function makeApi(overrides = {}) {
             }),
         },
         client: { getHomeserverUrl: () => "http://localhost:8008" },
+        profile: { value: { userId: "@iris-e5-verifier:omilia.local" } },
         extras: { addRoomContentCallback: (callback) => (calls.callback = callback) },
         ...overrides,
     };
@@ -275,5 +278,92 @@ test("embedded navigation accepts only a registered opaque-origin iframe and res
         module.stop();
         window.location.assign = previousAssign;
         window.navigator.userActivation.isActive = true;
+    }
+});
+
+test("publication relay binds the opaque iframe to its Room, entity, and authenticated module profile", async () => {
+    const originalFetch = globalThis.fetch;
+    let forwarded;
+    let reply;
+    globalThis.fetch = async (url, options) => {
+        forwarded = { url, options };
+        return response(createPublicationResult({ publicationId: "223e4567-e89b-42d3-a456-426614174000", status: "published", message: "Published to the associated Room.", eventId: "$event" }));
+    };
+    const { api } = makeApi();
+    api.profile.value.userId = "@iris-e5-verifier:omilia.local";
+    const module = new OmiliaWidgetContainersModule(api);
+    const entity = { type: "device", instance: "urn:uuid:50000000-0000-4000-8000-000000000001", scope: "operational" };
+    const sourceWindow = { postMessage: (message, targetOrigin) => { reply = { message, targetOrigin }; } };
+    module.registerNavigationFrame({
+        id: "pump-panel",
+        allowNavigationRequests: true,
+        allowPublicationRequests: true,
+        context: { entity },
+    }, { roomId: roomA }, { contentWindow: sourceWindow });
+    const request = createPublicationRequest({
+        publicationId: "223e4567-e89b-42d3-a456-426614174000",
+        operationId: "123e4567-e89b-42d3-a456-426614174000",
+        operationVersion: 2,
+        entity,
+        targetRoomId: roomA,
+        intent: "notify",
+        initiatingUserId: "@untrusted-widget:omilia.local",
+    });
+
+    try {
+        await module.onPublicationMessage({ source: sourceWindow, origin: "null", data: { type: "harmonia.collaboration.publish", request } });
+        assert.equal(forwarded.url, "http://localhost:8095/api/v1/publications");
+        assert.equal(forwarded.options.credentials, "omit");
+        assert.equal(forwarded.options.method, "POST");
+        const forwardedRequest = JSON.parse(forwarded.options.body);
+        assert.equal(forwardedRequest.initiatingUserId, "@iris-e5-verifier:omilia.local");
+        assert.equal(forwardedRequest.targetRoomId, roomA);
+        assert.equal(reply.message.result.status, "published");
+        assert.equal(reply.targetOrigin, "*");
+    } finally {
+        module.stop();
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test("publication relay rejects wrong Rooms, entities, origins, and missing user activation", async () => {
+    const originalFetch = globalThis.fetch;
+    let fetchCount = 0;
+    let replies = 0;
+    globalThis.fetch = async () => {
+        fetchCount += 1;
+        return response({});
+    };
+    const module = new OmiliaWidgetContainersModule(makeApi().api);
+    const entity = { type: "device", instance: "urn:uuid:50000000-0000-4000-8000-000000000001", scope: "operational" };
+    const sourceWindow = { postMessage: () => { replies += 1; } };
+    module.registerNavigationFrame({
+        id: "pump-panel",
+        allowPublicationRequests: true,
+        context: { entity },
+    }, { roomId: roomA }, { contentWindow: sourceWindow });
+    const request = createPublicationRequest({
+        publicationId: "223e4567-e89b-42d3-a456-426614174000",
+        operationId: "123e4567-e89b-42d3-a456-426614174000",
+        operationVersion: 2,
+        entity,
+        targetRoomId: roomB,
+        intent: "notify",
+    });
+    const originalActivation = window.navigator.userActivation.isActive;
+
+    try {
+        await module.onPublicationMessage({ source: sourceWindow, origin: "http://localhost:8093", data: { type: "harmonia.collaboration.publish", request } });
+        await module.onPublicationMessage({ source: sourceWindow, origin: "null", data: { type: "harmonia.collaboration.publish", request } });
+        assert.equal(fetchCount, 0);
+        assert.equal(replies, 1);
+        window.navigator.userActivation.isActive = false;
+        await module.onPublicationMessage({ source: sourceWindow, origin: "null", data: { type: "harmonia.collaboration.publish", request: { ...request, targetRoomId: roomA } } });
+        assert.equal(fetchCount, 0);
+        assert.equal(replies, 2);
+    } finally {
+        module.stop();
+        window.navigator.userActivation.isActive = originalActivation;
+        globalThis.fetch = originalFetch;
     }
 });

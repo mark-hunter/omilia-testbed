@@ -6,7 +6,7 @@ export function DEV_SECURITY_HEADERS(port) {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:",
       "font-src 'self' data:",
-      `connect-src 'self' http://localhost:8091 ws://localhost:${port}`,
+      `connect-src 'self' http://localhost:8091 http://localhost:8096 ws://localhost:${port}`,
       "frame-ancestors 'self' http://localhost:8080 http://127.0.0.1:8080",
     ].join("; "),
     "X-Content-Type-Options": "nosniff",

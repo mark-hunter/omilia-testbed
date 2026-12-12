@@ -218,6 +218,25 @@
                             </resources>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>copy-harmonia-collaboration-contract</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.basedir}/../element-web/apps/web/webapp/omilia/harmonia-collaboration-contract</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../harmonia-collaboration-contract</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>collaboration-contract.js</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
         </plugins>

@@ -16,7 +16,7 @@ const mimeTypes = new Map([
   [".woff2", "font/woff2"],
 ]);
 const securityHeaders = {
-  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://localhost:8091; frame-ancestors 'self' http://localhost:8080 http://127.0.0.1:8080",
+  "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://localhost:8091 http://localhost:8096; frame-ancestors 'self' http://localhost:8080 http://127.0.0.1:8080",
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 };

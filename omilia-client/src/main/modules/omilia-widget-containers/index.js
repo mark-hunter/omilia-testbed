@@ -11,9 +11,17 @@ import {
     resolveNavigationUrl,
     validateNavigationContext,
 } from "../harmonia-navigation-contract/navigation-contract.js";
+import {
+    bindInitiatingIdentity,
+    createPublicationResult,
+    parsePublicationRequest,
+    parsePublicationResult,
+} from "../harmonia-collaboration-contract/collaboration-contract.js";
 
 const React = window.React;
 const CONFIG_KEY = "net.fhirfactory.harmonia.omilia-widget-containers";
+const PUBLICATION_MESSAGE_TYPE = "harmonia.collaboration.publish";
+const PUBLICATION_RESULT_TYPE = "harmonia.collaboration.result";
 const SECRET_PARAMETER = /token|auth|secret|password|credential|api[-_]?key|access[-_]?key/i;
 
 function safeLocalStorage() {
@@ -279,6 +287,7 @@ export default class OmiliaWidgetContainersModule {
         this.api = api;
         this.moduleConfig = api.config.get()[CONFIG_KEY] || {};
         this.agoraConfigUrl = safeConfigurationUrl(this.moduleConfig.agoraConfigUrl);
+        this.agoraPublicationUrl = safeConfigurationUrl(this.moduleConfig.agoraPublicationUrl);
         this.presentationEndpointsUrl = safeConfigurationUrl(this.moduleConfig.presentationEndpointsUrl);
         this.allowedContentOrigins = this.moduleConfig.allowedContentOrigins || [];
         this.allowedEndpointOrigins = this.moduleConfig.allowedEndpointOrigins || [];
@@ -308,6 +317,7 @@ export default class OmiliaWidgetContainersModule {
             React.createElement(RoomContainersHost, { key: roomId, module: this, roomId }),
         );
         window.addEventListener("message", this.onNavigationMessage);
+        window.addEventListener("message", this.onPublicationMessage);
         this.pollTimer = setInterval(() => this.refresh(), this.pollSeconds * 1000);
         this.refresh().catch((error) => console.warn("[omilia-widget-containers] Configuration refresh failed", error));
     }
@@ -315,6 +325,7 @@ export default class OmiliaWidgetContainersModule {
     stop() {
         this.stopped = true;
         window.removeEventListener("message", this.onNavigationMessage);
+        window.removeEventListener("message", this.onPublicationMessage);
         if (this.pollTimer !== undefined) clearInterval(this.pollTimer);
         this.pollTimer = undefined;
         this.configuration = new Map();
@@ -394,20 +405,26 @@ export default class OmiliaWidgetContainersModule {
     }
 
     registerNavigationFrame(container, roomContext, frame) {
-        if (!container.allowNavigationRequests) return;
+        if (!container.allowNavigationRequests && !container.allowPublicationRequests) return;
         const key = `${roomContext.roomId}:${container.id}`;
         const previous = this.frameKeys.get(key);
         if (previous) this.navigationFrames.delete(previous);
         this.frameKeys.delete(key);
         if (!frame?.contentWindow) return;
         const source = frame.contentWindow;
-        this.navigationFrames.set(source, { roomId: roomContext.roomId, containerId: container.id });
+        this.navigationFrames.set(source, {
+            roomId: roomContext.roomId,
+            containerId: container.id,
+            entity: container.context?.entity || null,
+            allowNavigationRequests: container.allowNavigationRequests,
+            allowPublicationRequests: container.allowPublicationRequests,
+        });
         this.frameKeys.set(key, source);
     }
 
     onNavigationMessage = (event) => {
         const frame = this.navigationFrames.get(event.source);
-        if (!frame || event.origin !== "null" || !this.presentationEndpoints.size) return;
+        if (!frame?.allowNavigationRequests || event.origin !== "null" || !this.presentationEndpoints.size) return;
         const userActivation = window.navigator?.userActivation;
         if (userActivation && userActivation.isActive !== true) return;
         const roomNavigation = this.navigationByRoomId.get(frame.roomId);
@@ -431,6 +448,78 @@ export default class OmiliaWidgetContainersModule {
             console.warn("[omilia-widget-containers] Rejected embedded navigation request", error);
         }
     };
+
+    onPublicationMessage = async (event) => {
+        const frame = this.navigationFrames.get(event.source);
+        if (!frame?.allowPublicationRequests || event.origin !== "null" || event.data?.type !== PUBLICATION_MESSAGE_TYPE) return;
+        if (window.navigator?.userActivation?.isActive !== true) {
+            this.replyToPublication(event, this.publicationFailure(event.data.request, "A recent user action is required"));
+            return;
+        }
+
+        let request;
+        try {
+            if (Object.keys(event.data).some((key) => !["type", "request"].includes(key))) throw new TypeError("Unsupported publication message fields");
+            request = parsePublicationRequest(event.data.request);
+            if (!frame.entity || request.targetRoomId !== frame.roomId ||
+                request.entity.type !== frame.entity.type || request.entity.instance !== frame.entity.instance || request.entity.scope !== frame.entity.scope) {
+                throw new TypeError("Publication request does not match this widget's Room and entity context");
+            }
+            const initiatingUserId = this.api.profile?.value?.userId;
+            const boundRequest = bindInitiatingIdentity(request, initiatingUserId);
+            if (!this.agoraPublicationUrl) throw new Error("Agora publication is not configured");
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 10000);
+            let response;
+            try {
+                response = await fetch(this.agoraPublicationUrl, {
+                    method: "POST",
+                    cache: "no-store",
+                    credentials: "omit",
+                    headers: { Accept: "application/json", "Content-Type": "application/json" },
+                    body: JSON.stringify(boundRequest),
+                    signal: controller.signal,
+                });
+            } finally {
+                clearTimeout(timeout);
+            }
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const status = response.status === 403 ? "denied" : response.status === 409 ? "conflict" : "failed";
+                this.replyToPublication(event, createPublicationResult({
+                    publicationId: request.publicationId,
+                    status,
+                    message: typeof payload.message === "string" && payload.message.trim() ? payload.message.slice(0, 240) : `Agora publication returned ${response.status}`,
+                }));
+                return;
+            }
+            const result = parsePublicationResult(payload);
+            if (result.publicationId !== request.publicationId) throw new TypeError("Agora returned a result for a different publication");
+            this.replyToPublication(event, result);
+        } catch (error) {
+            console.warn("[omilia-widget-containers] Rejected collaboration publication request", error);
+            const result = this.publicationFailure(request || event.data.request, errorText(error));
+            if (result) this.replyToPublication(event, result);
+        }
+    };
+
+    publicationFailure(input, message) {
+        try {
+            const request = parsePublicationRequest(input);
+            return createPublicationResult({
+                publicationId: request.publicationId,
+                status: "failed",
+                message: message.slice(0, 240) || "Publication could not be completed",
+            });
+        } catch {
+            return null;
+        }
+    }
+
+    replyToPublication(event, result) {
+        if (!result || typeof event.source?.postMessage !== "function") return;
+        event.source.postMessage({ type: PUBLICATION_RESULT_TYPE, result }, "*");
+    }
 
     async resolveRoomAlias(roomAlias) {
         const homeserverUrl =

@@ -11,6 +11,7 @@ import Tabs from "primevue/tabs";
 import ActivityCardStack from "./components/ActivityCardStack.vue";
 import AttributeGrid from "./components/AttributeGrid.vue";
 import EntitySummary from "./components/EntitySummary.vue";
+import NoteEditor from "./components/NoteEditor.vue";
 import ObservationList from "./components/ObservationList.vue";
 import TaskList from "./components/TaskList.vue";
 import { fetchEntity, fetchTasks } from "./entityClient.js";
@@ -220,6 +221,9 @@ onUnmounted(() => {
             </section>
             <section v-else-if="tab.content === 'workflow'" class="room-tab-content" aria-label="Workflow">
               <TaskList :tasks="tasks" :loading="tasksLoading" :error="tasksError" />
+            </section>
+            <section v-else-if="tab.content === 'edit'" class="room-tab-content" aria-label="Edit information">
+              <NoteEditor :entity="context.entity" :room-id="context.room.identity" can-publish />
             </section>
             <section v-else-if="tab.content === 'overview'" class="room-tab-content clinical-overview" aria-label="Clinical overview">
               <AttributeGrid :attributes="entity.attributes" label="Clinical room attributes" />

@@ -57,7 +57,8 @@
                         }
                     },
                     "allowNavigationRequests": true,
-                    "presentation": { "collapsed": false, "height": 520, "view": "OperationalComponentRoomView" },
+                    "allowPublicationRequests": true,
+                    "presentation": { "collapsed": false, "height": 600, "view": "OperationalComponentRoomView" },
                     "refreshSeconds": 0
                 },
                 {
@@ -117,7 +118,8 @@
                         }
                     },
                     "allowNavigationRequests": true,
-                    "presentation": { "collapsed": false, "height": 520, "view": "ClinicalActivityRoomView" },
+                    "allowPublicationRequests": true,
+                    "presentation": { "collapsed": false, "height": 600, "view": "ClinicalActivityRoomView" },
                     "refreshSeconds": 0
                 }
             ]

@@ -55,6 +55,7 @@ function installFetch() {
   const fetch = vi.fn(async (requestUrl) => {
     const url = new URL(requestUrl);
     if (url.pathname === "/presentation-endpoints.json") return jsonResponse(endpoints);
+    if (url.pathname.startsWith("/api/v1/notes/")) return jsonResponse({ note: "Saved information note", version: 1 });
     if (url.pathname.startsWith("/api/v1/entities/")) {
       const context = url.searchParams.get("type") === "room" ? triageContext : pumpContext;
       return jsonResponse({ entity: makeEntity(context) });
@@ -88,7 +89,7 @@ describe("contextual Room-Views", () => {
     await flushPromises();
     const roomElement = wrapper.get(".room-view").element;
 
-    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Status", "Activities", "Device log", "Maintenance"]);
+    expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Status", "Activities", "Device log", "Maintenance", "Edit"]);
     await wrapper.findAll('[role="tab"]').find((tab) => tab.text() === "Activities").trigger("click");
     await flushPromises();
     expect(wrapper.get(".room-view").element).toBe(roomElement);
@@ -99,7 +100,7 @@ describe("contextual Room-Views", () => {
     installFetch();
     const clinical = mountRoomView(triageContext, PRESENTATIONS.ClinicalActivityRoomView);
     await flushPromises();
-    expect(clinical.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Care activities", "Workflow", "Overview"]);
+    expect(clinical.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(["Care activities", "Workflow", "Overview", "Edit"]);
     expect(clinical.text()).toContain("Next action");
     expect(clinical.text()).toContain("Priority review");
     expect(clinical.text()).not.toContain("Device log");

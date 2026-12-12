@@ -1,0 +1,9 @@
+{
+    "entities": [
+        { "instance": "urn:uuid:50000000-0000-4000-8000-000000000001", "label": "Infusion Pump IP-042" },
+        { "instance": "urn:uuid:40000000-0000-4000-8000-000000000001", "label": "Triage Room 1" }
+    ],
+    "principals": {
+        "@iris-e5-verifier:omilia.local": "Test Operator"
+    }
+}

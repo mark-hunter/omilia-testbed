@@ -91,11 +91,27 @@ Stop the two Python services with `Ctrl+C`, and stop Synapse with:
 docker compose -f dev-env/synapse/docker-compose.yml down
 ```
 
+## E6.2 — Embedded editing and collaboration publication
+
+E6.2 adds a reusable Iris note editor backed by an independent Java Information Service and an Agora-governed publication boundary. Save does not publish; Save and notify and Save and comment request publication only after the Information Service confirms a committed operation. The Java Agora simulator verifies that operation, resolves the entity’s configured Room, applies a separate simulated Themis publication decision, and posts a concise Matrix event as its own service account. Encrypted Rooms are deliberately refused by this prototype.
+
+See [`docs/e6.2-embedded-editing-collaboration-publication.md`](docs/e6.2-embedded-editing-collaboration-publication.md) for the architecture, security and reliability limitations, provisioning instructions, targeted test commands, failure fixtures, and browser evidence.
+
+Run the focused checks from the repository root; do not run the root `mvn test` because it invokes upstream Element tests:
+
+```bash
+mvn -pl harmonia-sim-services test
+node --test harmonia-collaboration-contract/collaboration-contract.test.js
+node --test omilia-client/src/main/modules/omilia-widget-containers/model.test.js omilia-client/src/main/modules/omilia-widget-containers/index.test.js
+cd iris-entity-panel && ./node_modules/.bin/vitest run --maxWorkers=2
+```
+
 ## Project structure
 
 - The root Maven project provides version pins and aggregates the modules.
 - `omilia-client` owns Element Web config, the external navigation and widget-container modules, the ordered reproducible Element patch series, and Maven's native pnpm install/build wiring.
+- `harmonia-sim-services` contains the Java 21 simulated Information Service and Agora publication service; neither service is production Themis or Harmonia Core integration.
 - `iris-entity-panel` owns the independent Vue/PrimeVue entity panel, its simulated API, and its own Maven-driven pnpm build/test/dev workflows.
 - `element-web` is the upstream `v1.12.36` Git submodule; while the prototype patch series is applied, its worktree has documented local changes, but the gitlink, branch, and upstream history remain unchanged.
 - `dev-env/synapse`, `dev-env/agora-sim`, and `dev-env/info-source` contain local-only homeserver, configuration, and content-source services; these are environment fixtures, not Maven modules.
-- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, E6 contextual navigation, maintenance implications, and the remaining experiment sequence.
+- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, E6 contextual navigation, E6.2 editing/publication, maintenance implications, and the remaining experiment sequence.

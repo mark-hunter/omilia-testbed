@@ -21,8 +21,8 @@ describe("named presentation registry", () => {
 
     expect(operational.status).toBe("valid");
     expect(clinical.status).toBe("valid");
-    expect(operational.presentation.tabs.map(({ id }) => id)).toEqual(["status", "activities", "device-log", "workflow"]);
-    expect(clinical.presentation.tabs.map(({ id }) => id)).toEqual(["activities", "workflow", "overview"]);
+    expect(operational.presentation.tabs.map(({ id }) => id)).toEqual(["status", "activities", "device-log", "workflow", "edit"]);
+    expect(clinical.presentation.tabs.map(({ id }) => id)).toEqual(["activities", "workflow", "overview", "edit"]);
     expect(Object.isFrozen(PRESENTATIONS.OperationalComponentRoomView.tabs)).toBe(true);
   });
 

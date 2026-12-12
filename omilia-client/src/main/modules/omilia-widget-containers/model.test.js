@@ -132,6 +132,28 @@ test("entity context is validated and isolated in each Room iframe URL", () => {
     assert.notEqual(pump.searchParams.get("entity_instance"), triage.searchParams.get("entity_instance"));
 });
 
+test("publication capability is an explicit boolean and remains disabled by default", () => {
+    const config = parseAgoraConfiguration({
+        managedRooms: [{
+            roomAlias,
+            containers: [
+                container("enabled", {
+                    type: "iframe",
+                    source: "http://localhost:8093/",
+                    context: { entity: { type: "device", instance: "urn:uuid:50000000-0000-4000-8000-000000000001", scope: "operational" } },
+                    allowPublicationRequests: true,
+                }),
+                container("invalid", { allowPublicationRequests: "yes" }),
+                container("default"),
+            ],
+        }],
+    }, allowedOrigins);
+
+    assert.equal(config.get(roomAlias).find(({ id }) => id === "enabled").allowPublicationRequests, true);
+    assert.equal(config.get(roomAlias).find(({ id }) => id === "default").allowPublicationRequests, false);
+    assert.equal(config.get(roomAlias).some(({ id }) => id === "invalid"), false);
+});
+
 test("validates and forwards named iframe presentation views", () => {
     const config = parseAgoraConfiguration({
         managedRooms: [{ roomAlias, containers: [container("panel", {

@@ -24,7 +24,7 @@ describe("Iris development security headers", () => {
     expect(setHeader).toHaveBeenLastCalledWith("Cache-Control", "no-store");
     expect(setHeader).toHaveBeenCalledWith(
       "Content-Security-Policy",
-      expect.stringContaining("connect-src 'self' http://localhost:8091 ws://localhost:8093"),
+      expect.stringContaining("connect-src 'self' http://localhost:8091 http://localhost:8096 ws://localhost:8093"),
     );
     expect(next).toHaveBeenCalledOnce();
   });

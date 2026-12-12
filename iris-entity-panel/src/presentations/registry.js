@@ -13,6 +13,7 @@ export const PRESENTATIONS = Object.freeze({
       Object.freeze({ id: "activities", label: "Activities", content: "activities" }),
       Object.freeze({ id: "device-log", label: "Device log", content: "device-log" }),
       Object.freeze({ id: "workflow", label: "Maintenance", content: "workflow" }),
+      Object.freeze({ id: "edit", label: "Edit", content: "edit" }),
     ]),
   }),
   ClinicalActivityRoomView: Object.freeze({
@@ -26,6 +27,7 @@ export const PRESENTATIONS = Object.freeze({
       Object.freeze({ id: "activities", label: "Care activities", content: "activities" }),
       Object.freeze({ id: "workflow", label: "Workflow", content: "workflow" }),
       Object.freeze({ id: "overview", label: "Overview", content: "overview" }),
+      Object.freeze({ id: "edit", label: "Edit", content: "edit" }),
     ]),
   }),
   IrisDefaultView: Object.freeze({

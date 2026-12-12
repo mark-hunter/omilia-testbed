@@ -46,6 +46,7 @@ function normalizedContainer(input, origins) {
     const type = input.type;
     if (input.enabled !== undefined && typeof input.enabled !== "boolean") return null;
     if (input.allowNavigationRequests !== undefined && typeof input.allowNavigationRequests !== "boolean") return null;
+    if (input.allowPublicationRequests !== undefined && typeof input.allowPublicationRequests !== "boolean") return null;
     if (!/^[a-zA-Z0-9._-]{1,80}$/.test(id) || !title || title.length > 120 || !CONTAINER_TYPES.has(type)) {
         return null;
     }
@@ -94,6 +95,7 @@ function normalizedContainer(input, origins) {
         },
         ...(context ? { context } : {}),
         allowNavigationRequests: input.allowNavigationRequests === true,
+        allowPublicationRequests: input.allowPublicationRequests === true,
         refreshSeconds,
     };
 }
@@ -189,7 +191,7 @@ export function buildContentUrl(container, roomContext) {
     if (container.presentation?.view) {
         url.searchParams.set("presentation_view", container.presentation.view);
     }
-    if (container.allowNavigationRequests && typeof roomContext.hostOrigin === "string") {
+    if ((container.allowNavigationRequests || container.allowPublicationRequests) && typeof roomContext.hostOrigin === "string") {
         try {
             const host = new URL(roomContext.hostOrigin);
             if (["http:", "https:"].includes(host.protocol) && !host.username && !host.password && host.origin === roomContext.hostOrigin) {
