@@ -106,12 +106,20 @@ node --test omilia-client/src/main/modules/omilia-widget-containers/model.test.j
 cd iris-entity-panel && ./node_modules/.bin/vitest run --maxWorkers=2
 ```
 
+## E6.3 — Rich and interactive Matrix messages
+
+**Status:** Complete — 100% success; accepted after Solution Architect interactive verification.
+
+E6.3 demonstrates Matrix formatted messages rendered through Element's existing sanitizer, plus compact `NAVIGATE` and server-authorized `EXECUTE` controls implemented in an Omilia module. It preserves normal `m.room.message` events and does not implement E7 commands or production Harmonia action processing. See [`docs/e6.3-rich-interactive-messages.md`](docs/e6.3-rich-interactive-messages.md) for the capability matrix, sanitizer findings, setup, security model, focused tests, live event evidence, browser scenario results and screenshots.
+
+With the existing services running, enable and post the demo fixture as described in the E6.3 guide. It uses the configured pump Room and refuses encrypted Rooms; it does not reset Synapse or browser profiles.
+
 ## Project structure
 
 - The root Maven project provides version pins and aggregates the modules.
-- `omilia-client` owns Element Web config, the external navigation and widget-container modules, the ordered reproducible Element patch series, and Maven's native pnpm install/build wiring.
+- `omilia-client` owns Element Web config, the external navigation, widget-container, contextual-navigation, and message-action modules, the ordered reproducible Element patch series, and Maven's native pnpm install/build wiring.
 - `harmonia-sim-services` contains the Java 21 simulated Information Service and Agora publication service; neither service is production Themis or Harmonia Core integration.
 - `iris-entity-panel` owns the independent Vue/PrimeVue entity panel, its simulated API, and its own Maven-driven pnpm build/test/dev workflows.
 - `element-web` is the upstream `v1.12.36` Git submodule; while the prototype patch series is applied, its worktree has documented local changes, but the gitlink, branch, and upstream history remain unchanged.
 - `dev-env/synapse`, `dev-env/agora-sim`, and `dev-env/info-source` contain local-only homeserver, configuration, and content-source services; these are environment fixtures, not Maven modules.
-- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, E6 contextual navigation, E6.2 editing/publication, maintenance implications, and the remaining experiment sequence.
+- `docs` records the upstream integration assessment, E3 navigation, E4 Widget Container, E5 Vue integration findings, E6 contextual navigation, E6.2 editing/publication, E6.3 rich/interactive messages, maintenance implications, and the remaining experiment sequence.

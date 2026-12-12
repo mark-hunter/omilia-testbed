@@ -17,4 +17,8 @@ public final class SimulatedThemis {
         if ("comment".equals(intent) && "clinical".equals(entity.scope()) && "room".equals(entity.type())) return false;
         return "notify".equals(intent) || "comment".equals(intent);
     }
+
+    public boolean authorizeMessageAction(String principal, String operation, EntityKey entity) {
+        return PRINCIPAL.equals(principal) && entity != null && "acknowledge".equals(operation);
+    }
 }

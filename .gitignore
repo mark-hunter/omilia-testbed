@@ -4,6 +4,7 @@ target/
 !**/src/test/**/target/
 .kotlin
 dev-env/synapse/data/
+dev-env/agora-sim/message-actions.json
 
 ### IntelliJ IDEA ###
 .idea/modules.xml

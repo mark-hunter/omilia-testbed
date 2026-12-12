@@ -200,6 +200,28 @@
                         </configuration>
                     </execution>
                     <execution>
+                        <id>copy-omilia-message-actions-module</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.basedir}/../element-web/apps/web/webapp/omilia/omilia-message-actions</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/src/main/modules/omilia-message-actions</directory>
+                                    <filtering>false</filtering>
+                                    <includes>
+                                        <include>*.js</include>
+                                    </includes>
+                                    <excludes>
+                                        <exclude>*.test.js</exclude>
+                                    </excludes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                    <execution>
                         <id>copy-harmonia-navigation-contract</id>
                         <phase>generate-resources</phase>
                         <goals>

@@ -51,8 +51,13 @@ public final class HttpMatrixClient implements MatrixClient {
         ObjectNode event = JSON.createObjectNode();
         event.put("msgtype", messageType);
         event.put("body", body);
+        return sendEvent(roomId, transactionId, event);
+    }
+
+    @Override
+    public String sendEvent(String roomId, String transactionId, JsonNode content) throws Exception {
         String path = "_matrix/client/v3/rooms/" + encode(roomId) + "/send/m.room.message/" + encode(transactionId);
-        JsonNode response = request("PUT", path, event, true);
+        JsonNode response = request("PUT", path, content, true);
         String eventId = response.path("event_id").asText("");
         if (!eventId.startsWith("$")) throw new IllegalStateException("Matrix accepted the send without returning an event ID");
         return eventId;

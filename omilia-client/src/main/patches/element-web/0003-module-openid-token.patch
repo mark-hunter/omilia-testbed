@@ -1,0 +1,51 @@
+diff --git a/packages/module-api/src/api/client.ts b/packages/module-api/src/api/client.ts
+--- a/packages/module-api/src/api/client.ts
++++ b/packages/module-api/src/api/client.ts
+@@ -46,6 +46,12 @@ export interface ClientApi {
+      * @returns Room object from SDK
+      */
+     getRoom: (id: string) => Room | null;
++
++    /**
++     * Request a short-lived OpenID token for a user-selected module action.
++     * Modules must not request this token merely because a message is rendered.
++     */
++    requestOpenIdToken(): Promise<string>;
+ 
+     /**
+      * Wait for the client to be started.
+diff --git a/apps/web/src/modules/ClientApi.ts b/apps/web/src/modules/ClientApi.ts
+--- a/apps/web/src/modules/ClientApi.ts
++++ b/apps/web/src/modules/ClientApi.ts
+@@ -27,6 +27,12 @@ export class ClientApi implements IClientApi {
+         return null;
+     }
+ 
++    public async requestOpenIdToken(): Promise<string> {
++        const { access_token: token } = await MatrixClientPeg.safeGet().getOpenIdToken();
++        if (!token) throw new Error("The homeserver did not return an OpenID token");
++        return token;
++    }
++
+     public waitForClientStarted(): Promise<void> {
+         return this.clientStarted.promise;
+     }
+diff --git a/apps/web/src/modules/ClientApi.test.ts b/apps/web/src/modules/ClientApi.test.ts
+--- a/apps/web/src/modules/ClientApi.test.ts
++++ b/apps/web/src/modules/ClientApi.test.ts
+@@ -25,6 +25,15 @@ describe("ClientApi", () => {
+         expect(moduleRoom?.id).toStrictEqual("!foo:matrix.org");
+     });
+ 
++    it("requests an OpenID token from the active Matrix client", async () => {
++        const matrixClient = stubClient();
++        matrixClient.getOpenIdToken = vi.fn().mockResolvedValue({ access_token: "openid-token" });
++        const client = new ClientApi(new MatrixDispatcher());
++
++        await expect(client.requestOpenIdToken()).resolves.toBe("openid-token");
++        expect(matrixClient.getOpenIdToken).toHaveBeenCalledOnce();
++    });
++
+     describe("waitForClientStarted", () => {
+         it("should resolve once the client has started", async () => {
+             const dispatcher = new MatrixDispatcher();

@@ -7,10 +7,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import net.fhirfactory.harmonia.sim.themis.SimulatedThemis;
+import net.fhirfactory.harmonia.sim.information.EntityKey;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 
 public final class AgoraServerMain {
@@ -24,19 +26,25 @@ public final class AgoraServerMain {
         MatrixCredentials credentials = MatrixCredentials.load();
         Path config = Path.of(System.getenv().getOrDefault("AGORA_WIDGET_CONFIG", "dev-env/agora-sim/widget-containers.json"));
         Path cataloguePath = Path.of(System.getenv().getOrDefault("AGORA_PUBLICATION_CATALOGUE", "dev-env/agora-sim/publication-catalogue.json"));
+        Path actionRegistryPath = Path.of(System.getenv().getOrDefault("E63_MESSAGE_ACTION_REGISTRY", "dev-env/agora-sim/message-actions.json"));
         boolean testFaults = Boolean.parseBoolean(System.getenv().getOrDefault("E62_TEST_FAULTS", "false"));
+        boolean demoMessages = Boolean.parseBoolean(System.getenv().getOrDefault("E63_DEMO_MESSAGES", "false"));
         MatrixClient matrix = new HttpMatrixClient(homeserver, credentials.username(), credentials.password());
+        var destinations = new ConfiguredDestinationResolver(config, matrix);
+        var catalogue = new PublicationCatalogue(cataloguePath);
+        var themis = new SimulatedThemis();
+        var actions = new MessageActionService(matrix, new OpenIdVerifier(homeserver), themis, actionRegistryPath);
         var service = new PublicationService(
                 new HttpInformationOperationLookup(informationUrl),
-                new ConfiguredDestinationResolver(config, matrix),
+                destinations,
                 matrix,
-                new PublicationCatalogue(cataloguePath),
-                new SimulatedThemis()
+                catalogue,
+                themis
         );
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-        server.createContext("/api/v1/", new Handler(service, testFaults));
+        server.createContext("/api/v1/", new Handler(service, testFaults, actions, destinations, matrix, catalogue, demoMessages));
         server.start();
-        System.out.println("E6.2 Agora publication service listening at http://127.0.0.1:" + port);
+        System.out.println("E6 Agora simulation service listening at http://127.0.0.1:" + port);
     }
 
     static final class Handler implements com.sun.net.httpserver.HttpHandler {
@@ -44,10 +52,25 @@ public final class AgoraServerMain {
         private static final Set<String> BROWSER_ORIGINS = Set.of("http://localhost:8080", "http://127.0.0.1:8080");
         private final PublicationService service;
         private final boolean testFaults;
+        private final MessageActionService messageActions;
+        private final ConfiguredDestinationResolver destinations;
+        private final MatrixClient matrix;
+        private final PublicationCatalogue catalogue;
+        private final boolean demoMessages;
 
         Handler(PublicationService service, boolean testFaults) {
+            this(service, testFaults, null, null, null, null, false);
+        }
+
+        Handler(PublicationService service, boolean testFaults, MessageActionService messageActions,
+                ConfiguredDestinationResolver destinations, MatrixClient matrix, PublicationCatalogue catalogue, boolean demoMessages) {
             this.service = service;
             this.testFaults = testFaults;
+            this.messageActions = messageActions;
+            this.destinations = destinations;
+            this.matrix = matrix;
+            this.catalogue = catalogue;
+            this.demoMessages = demoMessages;
         }
 
         @Override
@@ -60,7 +83,7 @@ public final class AgoraServerMain {
                 headers.set("Access-Control-Allow-Origin", origin);
                 headers.set("Vary", "Origin");
                 headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-                headers.set("Access-Control-Allow-Headers", "Content-Type");
+                headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
             }
             try {
                 if ("OPTIONS".equals(exchange.getRequestMethod())) {
@@ -86,6 +109,27 @@ public final class AgoraServerMain {
                     respond(exchange, 200, errorJson("fault_armed", "Test fault armed"));
                     return;
                 }
+                if ("/api/v1/demo/rich-messages".equals(path) && "POST".equals(exchange.getRequestMethod()) &&
+                        demoMessages && origin == null && exchange.getRemoteAddress().getAddress().isLoopbackAddress()) {
+                    JsonNode body = readJson(exchange);
+                    if (!body.isObject() || !body.isEmpty()) {
+                        respond(exchange, 400, errorJson("invalid_request", "The demo endpoint accepts an empty JSON object"));
+                        return;
+                    }
+                    EntityKey entity = new EntityKey("device", "urn:uuid:50000000-0000-4000-8000-000000000001", "operational");
+                    ConfiguredDestinationResolver.Destination destination = destinations.resolve(entity);
+                    if (matrix.isEncrypted(destination.roomId())) {
+                        throw new PublicationException(409, "encrypted_room_unsupported", "This prototype cannot post rich demo messages into encrypted Rooms");
+                    }
+                    List<String> eventIds = messageActions.createDemoMessages(destination.roomId(), entity, catalogue.label(entity));
+                    ObjectNode result = JSON.createObjectNode();
+                    result.put("status", "posted");
+                    result.put("roomId", destination.roomId());
+                    var events = result.putArray("eventIds");
+                    eventIds.forEach(events::add);
+                    respond(exchange, 200, result);
+                    return;
+                }
                 if (!"POST".equals(exchange.getRequestMethod())) {
                     respond(exchange, 405, errorJson("method_not_allowed", "Only POST is supported"));
                     return;
@@ -104,11 +148,24 @@ public final class AgoraServerMain {
                     }
                     return;
                 }
+                if ("/api/v1/message-actions/execute".equals(path)) {
+                    JsonNode body = readJson(exchange);
+                    String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                    String token = authorization != null && authorization.startsWith("Bearer ") ? authorization.substring(7) : null;
+                    MessageActionService.ActionResult result = messageActions.execute(body, token);
+                    ObjectNode response = JSON.createObjectNode();
+                    response.put("status", result.status());
+                    response.put("message", result.message());
+                    respond(exchange, 200, response);
+                    return;
+                }
                 respond(exchange, 404, errorJson("not_found", "Not found"));
+            } catch (MessageActionException error) {
+                respond(exchange, error.status(), errorJson(error.code(), error.getMessage()));
             } catch (PublicationException error) {
                 respond(exchange, error.status(), errorJson(error.code(), error.getMessage()));
             } catch (Exception error) {
-                respond(exchange, 500, errorJson("internal_error", "Agora could not process the publication request"));
+                respond(exchange, 500, errorJson("internal_error", "Agora could not process the request"));
             } finally {
                 exchange.close();
             }
